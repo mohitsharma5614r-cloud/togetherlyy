@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { Badge, Button, Menu, Progress, Slider } from "@mantine/core";
+import { ActionIcon, Badge, Button, Menu, Progress, Slider } from "@mantine/core";
 import { formatTimestamp, softWhite } from "../../utils/utils";
 import styles from "./Controls.module.css";
 import { MetadataContext } from "../../MetadataContext";
@@ -142,20 +142,23 @@ export const Controls = (props: ControlsProps) => {
       ></div>
     );
   });
-  const playPauseProps = {
-    onClick: () => {
-      roomTogglePlay();
-    },
-    className: ` ${styles.action}`,
-    disabled: disabled || isPauseDisabled,
-  };
+  const playPauseLabel = paused ? "Play" : "Pause";
   return (
     <div className={styles.controls}>
-      {paused ? (
-        <IconPlayerPlayFilled {...playPauseProps} />
-      ) : (
-        <IconPlayerPauseFilled {...playPauseProps} />
-      )}
+      <ActionIcon
+        aria-label={playPauseLabel}
+        title={playPauseLabel}
+        variant="subtle"
+        color="gray"
+        onClick={roomTogglePlay}
+        disabled={disabled || isPauseDisabled}
+      >
+        {paused ? (
+          <IconPlayerPlayFilled size={20} />
+        ) : (
+          <IconPlayerPauseFilled size={20} />
+        )}
+      </ActionIcon>
       {playlist.length > 0 && (
         <IconPlayerSkipForwardFilled
           title="Skip to next"

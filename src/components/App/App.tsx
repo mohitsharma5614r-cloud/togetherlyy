@@ -161,6 +161,7 @@ interface AppState {
   isVBrowserModalOpen: boolean;
   isScreenShareModalOpen: boolean;
   isFileShareModalOpen: boolean;
+  isFileShareStarting: boolean;
   isSubtitleModalOpen: boolean;
   isMultiSelectModalOpen: boolean;
   roomLock: string;
@@ -237,6 +238,7 @@ export class App extends React.Component<AppProps, AppState> {
     isVBrowserModalOpen: false,
     isScreenShareModalOpen: false,
     isFileShareModalOpen: false,
+    isFileShareStarting: false,
     isSubtitleModalOpen: false,
     isMultiSelectModalOpen: false,
     roomLock: "",
@@ -282,6 +284,7 @@ export class App extends React.Component<AppProps, AppState> {
   ytDebounce = true;
   localStreamToPublish?: MediaStream;
   isLocalStreamAFile = false;
+  fileShareUrl?: string;
   transcoder?: ClientTranscoder;
   publisherConns: PCDict = {};
   consumerConn?: RTCPeerConnection;
@@ -453,8 +456,8 @@ export class App extends React.Component<AppProps, AppState> {
       if (this.playingScreenShare() && !isScreenShare(currentMedia)) {
         this.stopPublishingLocalStream();
       }
-      if (this.playingFileShare() && !isFileShare(currentMedia)) {
-        this.stopPublishingLocalStream();
+      if (this.playingFileShare() && this.state.roomMedia !== currentMedia) {
+        this.stopPublishingLocalStream(false);
       }
       if (this.playingVBrowser() && !isVBrowser(currentMedia)) {
         this.stopVBrowser();
@@ -463,8 +466,15 @@ export class App extends React.Component<AppProps, AppState> {
         // Ignore, it's probably a reconnection
         return;
       }
-      if (this.playingFileShare() && isFileShare(currentMedia)) {
-        // Ignore, it's probably a reconnection
+      if (isFileShare(currentMedia) && this.state.roomMedia === currentMedia) {
+        if (data.paused !== this.state.roomPaused) {
+          if (data.paused) {
+            this.localPause();
+          } else {
+            this.localPlay();
+          }
+        }
+        this.setupRTCConnections();
         return;
       }
       if (
@@ -985,6 +995,7 @@ export class App extends React.Component<AppProps, AppState> {
               this.onVideoEnded(e.target.getVideoUrl());
             }
             if (
+              this.usingYoutube() &&
               this.ytDebounce &&
               ((e.data === window.YT?.PlayerState?.PLAYING &&
                 this.state.roomPaused) ||
@@ -1167,51 +1178,70 @@ export class App extends React.Component<AppProps, AppState> {
     options?: { convert?: boolean },
   ) => {
     const files = await openFileSelector();
-    if (!files) {
+    const file = files?.[0];
+    if (!file || this.state.isFileShareStarting || this.localStreamToPublish) {
       return;
     }
-    const file = files[0];
     if (options?.convert && !isClientTranscodeSupported()) {
       this.showError("Your browser doesn't support converting videos");
       return;
     }
-    this.stopConvert();
-    this.Player().clearState();
-    const leftVideo = this.HTMLInterface.getVideoEl();
-    if (options?.convert) {
-      const transcoder = this.createTranscoder(file, leftVideo, 0, (err) => {
-        // Conversion failed mid-share
-        this.showError(`Conversion failed: ${err.message}`);
-        this.stopPublishingLocalStream();
-      });
-      try {
-        await transcoder.start();
-      } catch (err) {
-        console.error(err);
-        if (this.transcoder === transcoder) {
-          this.stopConvert();
-          this.showError(
-            err instanceof Error ? err.message : "Unable to convert this file",
-          );
-        }
-        return;
-      }
-      if (this.transcoder !== transcoder) {
-        // Cancelled while starting up
-        return;
-      }
-    } else {
-      leftVideo.src = URL.createObjectURL(file);
+    const leftVideo = this.HTMLInterface.getVideoEl() as HTMLVideoElement & {
+      captureStream?: () => MediaStream;
+    };
+    if (!leftVideo?.captureStream) {
+      this.showError("Your browser doesn't support sharing local files.");
+      return;
     }
-    leftVideo.play();
-    //@ts-expect-error
-    this.localStreamToPublish = leftVideo?.captureStream();
-    this.isLocalStreamAFile = true;
-    if (this.localStreamToPublish) {
-      this.socket.emit("CMD:joinScreenShare", {
-        file: true,
-        mediasoup: useMediaSoup,
-      });
+    if (!this.socket?.connected || !this.haveLock()) {
+      this.showError(
+        "You can't share a file until you're connected and have control of the room.",
+      );
+      return;
+    }
+
+    this.setState({ isFileShareStarting: true });
+    this.stopConvert();
+    this.HTMLInterface.clearState();
+    try {
+      if (options?.convert) {
+        const transcoder = this.createTranscoder(file, leftVideo, 0, (err) => {
+          this.showError(`Conversion failed: ${err.message}`);
+          this.stopPublishingLocalStream();
+        });
+        await transcoder.start();
+        if (this.transcoder !== transcoder) {
+          return;
+        }
+      } else {
+        this.fileShareUrl = URL.createObjectURL(file);
+        leftVideo.src = this.fileShareUrl;
+      }
+      // Capture once the file is playing so its tracks are ready for the first viewer.
+      await leftVideo.play();
+      this.localStreamToPublish = leftVideo.captureStream();
+      this.isLocalStreamAFile = true;
+      if (!this.localStreamToPublish.getTracks().length) {
+        throw new Error("No playable tracks were found in this file.");
+      }
+      const error = await this.socket
+        .timeout(8000)
+        .emitWithAck("CMD:joinScreenShare", { file: true, mediasoup: useMediaSoup });
+      if (error) {
+        throw new Error(error);
+      }
+    } catch (error) {
+      this.stopPublishingLocalStream(
+        this.state.roomMedia.split("@")[0] === `fileshare://${clientId}`,
+      );
+      if (this.socket.connected) {
+        this.socket.emit("CMD:askHost");
+      }
+      this.showError(
+        error instanceof Error ? error.message : "Unable to share this file.",
+      );
+    } finally {
+      this.setState({ isFileShareStarting: false });
     }
   };
 
@@ -1592,10 +1622,16 @@ export class App extends React.Component<AppProps, AppState> {
     await subscribe();
   };
 
-  stopPublishingLocalStream = async () => {
+  stopPublishingLocalStream = (notifyRoom = true) => {
+    if (this.isLocalStreamAFile || this.state.isFileShareStarting) {
+      this.HTMLInterface.pauseVideo();
+      this.HTMLInterface.clearState();
+    }
     this.stopConvert();
     if (this.localStreamToPublish) {
-      this.socket.emit("CMD:leaveScreenShare");
+      if (notifyRoom) {
+        this.socket.emit("CMD:leaveScreenShare");
+      }
       // We don't actually need to unmute if it's a fileshare but this is fine
       this.localSetMute(false);
     }
@@ -1613,6 +1649,10 @@ export class App extends React.Component<AppProps, AppState> {
     });
     this.publisherConns = {};
     this.isLocalStreamAFile = false;
+    if (this.fileShareUrl) {
+      URL.revokeObjectURL(this.fileShareUrl);
+      this.fileShareUrl = undefined;
+    }
     if (this.mediasoupPubSocket) {
       this.mediasoupPubSocket.close();
       this.mediasoupPubSocket = null;
@@ -1713,7 +1753,9 @@ export class App extends React.Component<AppProps, AppState> {
         if (leftVideo) {
           leftVideo.src = "";
           leftVideo.srcObject = event.streams[0];
-          this.localPlay();
+          if (!this.playingFileShare() || !this.state.roomPaused) {
+            this.localPlay();
+          }
         }
       };
     }
@@ -1806,11 +1848,22 @@ export class App extends React.Component<AppProps, AppState> {
     if (!this.state.roomMedia) {
       return;
     }
-    const canAutoplay = this.state.isAutoPlayable || (await testAutoplay());
+    const fileShare = this.playingFileShare();
+    const canAutoplay =
+      this.state.isAutoPlayable || (!fileShare && (await testAutoplay()));
     this.setState(
       { roomPaused: false, isAutoPlayable: canAutoplay },
       async () => {
-        if (
+        if (fileShare) {
+          const video = this.HTMLInterface.getVideoEl();
+          // A viewer can receive the play command before the first WebRTC track.
+          if (!this.isLocalStreamAFile && !video?.srcObject) {
+            return;
+          }
+          if (!this.state.isAutoPlayable && !this.isLocalStreamAFile) {
+            this.localSetMute(true);
+          }
+        } else if (
           !this.state.isAutoPlayable ||
           (this.localStreamToPublish && !this.isLocalStreamAFile)
         ) {
@@ -1864,13 +1917,15 @@ export class App extends React.Component<AppProps, AppState> {
   };
 
   roomTogglePlay = () => {
-    if (!this.haveLock()) {
+    if (!this.haveLock() || this.state.isFileShareStarting) {
       return;
     }
     if (this.isPauseDisabled()) {
       return;
     }
-    const shouldPlay = this.Player().shouldPlay();
+    const shouldPlay = this.playingFileShare()
+      ? this.state.roomPaused
+      : this.Player().shouldPlay();
     if (shouldPlay) {
       this.socket.emit("CMD:play");
       this.localPlay();
@@ -2108,6 +2163,7 @@ export class App extends React.Component<AppProps, AppState> {
   render() {
     const sharer = this.state.participants.find((p) => p.isScreenShare);
     const playlist = this.state.playlist;
+    const loadingMedia = this.state.loading || this.state.isFileShareStarting;
     const controls = (
       <Controls
         key={this.state.controlsTimestamp}
@@ -2302,7 +2358,7 @@ export class App extends React.Component<AppProps, AppState> {
                       {this.localStreamToPublish && (
                         <Button
                           color="red"
-                          onClick={this.stopPublishingLocalStream}
+                          onClick={() => this.stopPublishingLocalStream()}
                           leftSection={<IconX />}
                         >
                           Stop Share
@@ -2455,7 +2511,9 @@ export class App extends React.Component<AppProps, AppState> {
                           <Button
                             className={styles.shareButton}
                             color="violet"
-                            disabled={!this.haveLock()}
+                            disabled={
+                              !this.haveLock() || this.state.isFileShareStarting
+                            }
                             onClick={() => {
                               this.setState({
                                 isFileShareModalOpen: true,
@@ -2560,7 +2618,10 @@ export class App extends React.Component<AppProps, AppState> {
                 )}
                 <div style={{ flexGrow: 1, position: "relative" }}>
                   <div className={styles.playerContainer}>
-                    {!this.state.isAutoPlayable && this.state.roomMedia && (
+                    {!loadingMedia &&
+                      !this.state.isAutoPlayable &&
+                      this.state.roomMedia &&
+                      !this.isLocalStreamAFile && (
                       <Overlay className={styles.flexCenter}>
                         <Button
                           onClick={() => {
@@ -2575,15 +2636,16 @@ export class App extends React.Component<AppProps, AppState> {
                         </Button>
                       </Overlay>
                     )}
-                    {(this.state.loading ||
+                    {(loadingMedia ||
                       !this.state.roomMedia ||
                       this.state.nonPlayableMedia) &&
-                      !this.state.isLiveStream && (
+                      (!this.state.isLiveStream ||
+                        this.state.isFileShareStarting) && (
                         <div
                           id="loader"
                           className={`${styles.videoContent} ${styles.flexCenter}`}
                         >
-                          {this.state.loading && (
+                          {loadingMedia && (
                             <div
                               className={styles.flexCenter}
                               style={{
@@ -2592,13 +2654,14 @@ export class App extends React.Component<AppProps, AppState> {
                             >
                               <Loader />
                               <div>
-                                {this.playingVBrowser()
-                                  ? "Launching virtual browser. This can take up to a minute."
-                                  : ""}
+                                {this.state.isFileShareStarting && "Preparing your file…"}
+                                {!this.state.isFileShareStarting &&
+                                  this.playingVBrowser() &&
+                                  "Launching virtual browser. This can take up to a minute."}
                               </div>
                             </div>
                           )}
-                          {!this.state.loading && !this.state.roomMedia && (
+                          {!loadingMedia && !this.state.roomMedia && (
                             <div className={styles.emptyStage}>
                               <div className={styles.emptyStageIcon}>
                                 <IconUserScreen size={26} />
@@ -2613,7 +2676,7 @@ export class App extends React.Component<AppProps, AppState> {
                               </div>
                             </div>
                           )}
-                          {!this.state.loading &&
+                          {!loadingMedia &&
                             this.state.nonPlayableMedia && (
                               <Alert
                                 color="red"
@@ -2628,7 +2691,7 @@ export class App extends React.Component<AppProps, AppState> {
                     <iframe
                       style={{
                         display:
-                          this.usingYoutube() && !this.state.loading
+                          this.usingYoutube() && !loadingMedia
                             ? "block"
                             : "none",
                       }}
@@ -2664,7 +2727,7 @@ export class App extends React.Component<AppProps, AppState> {
                       <video
                         style={{
                           display:
-                            (this.usingNative() && !this.state.loading) ||
+                            (this.usingNative() && !loadingMedia) ||
                             this.state.fullScreen
                               ? "block"
                               : "none",
@@ -2704,7 +2767,7 @@ this.state.convertProgress !== undefined && (this.state.convertProgress * 100).t
                     </div>
                   </div>
                 </div>
-                {this.state.roomMedia && controls}
+                {this.state.roomMedia && !this.state.isFileShareStarting && controls}
                 {!isMobile() && (
                   <div className={styles.expandButton}>
                     <ActionIcon

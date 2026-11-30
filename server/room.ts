@@ -329,8 +329,16 @@ export class Room {
       });
       on("CMD:joinVideo", () => this.joinVideo(socket));
       on("CMD:leaveVideo", () => this.leaveVideo(socket));
-      on("CMD:joinScreenShare", (data) => {
-        validateLock() && this.joinScreenSharing(socket, data);
+      on("CMD:joinScreenShare", (data: unknown, acknowledge?: unknown) => {
+        const hasLock = validateLock();
+        const error = hasLock
+          ? this.joinScreenSharing(socket, data)
+          : "You don't have permission to share in this room.";
+        if (typeof acknowledge === "function") {
+          acknowledge(error ?? null);
+        } else if (error && hasLock) {
+          socket.emit("errorMessage", error);
+        }
       });
       on("CMD:userMute", (data: unknown) => this.setUserMute(socket, data));
       on("CMD:leaveScreenShare", () => this.leaveScreenSharing(socket));
@@ -1020,16 +1028,12 @@ export class Room {
   private joinScreenSharing = (socket: Socket, raw: unknown) => {
     const data = raw as { file: boolean; mediasoup?: boolean };
     if (!data) {
-      return;
+      return "Invalid share request.";
     }
     const sharer = this.getRosterForApp().find((user) => user.isScreenShare);
     if (sharer) {
       // Someone's already sharing
-      socket.emit(
-        "errorMessage",
-        "There is already an active share in this room",
-      );
-      return;
+      return "There is already an active share in this room";
     }
     let mediasoupSuffix = "";
     if (data?.mediasoup) {
