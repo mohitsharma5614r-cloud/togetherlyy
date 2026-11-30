@@ -49,6 +49,7 @@ import {
   type AudioTrackInfo,
 } from "../../utils/clientTranscode";
 import { FileCapture } from "../../utils/fileCapture";
+import { requestFileShareStereo } from "../../utils/fileShareSdp";
 import firebase from "firebase/compat/app";
 import { SubtitleModal } from "../Modal/SubtitleModal";
 import { HTML } from "./HTML";
@@ -887,7 +888,10 @@ export class App extends React.Component<AppProps, AppState> {
           msg.sdp.sdp = _sdp;
           await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
           const answer = await pc.createAnswer();
-          // Keep the same audio payload types and codecs that the sender offered.
+          if (data.sharer && this.playingFileShare() && answer.sdp) {
+            // Opus otherwise defaults to mono, which can cancel stereo audio.
+            answer.sdp = requestFileShareStereo(answer.sdp);
+          }
           await pc.setLocalDescription(answer);
           this.sendSignalSS(from, { sdp: pc.localDescription }, !data.sharer);
         } else if (msg.sdp && msg.sdp.type === "answer") {
@@ -1323,6 +1327,7 @@ export class App extends React.Component<AppProps, AppState> {
 
   // Share the video to mediasoup
   publishMediasoup = async (mediasoupURL: string) => {
+    const fileShare = this.playingFileShare();
     const localStream = this.localStreamToPublish;
     let device: MediasoupClient.types.Device = null as any;
     let producerTransport: MediasoupClient.types.Transport = null as any;
@@ -1441,8 +1446,10 @@ export class App extends React.Component<AppProps, AppState> {
       }
       const audioTrack = localStream?.getAudioTracks()[0];
       if (audioTrack) {
-        const trackParams = { track: audioTrack };
-        await producerTransport.produce(trackParams);
+        await producerTransport.produce({
+          track: audioTrack,
+          codecOptions: fileShare ? { opusStereo: true } : undefined,
+        });
       }
     }
 
