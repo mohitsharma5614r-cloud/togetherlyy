@@ -1,14 +1,29 @@
-import React, { useContext, useRef } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import { createRoom } from "../TopBar/TopBar";
-import { Loader } from "@mantine/core";
+import { Button, Loader, Text } from "@mantine/core";
 import { MetadataContext } from "../../MetadataContext";
 
 export const Create = () => {
   const { user } = useContext(MetadataContext);
   const buttonEl = useRef<HTMLButtonElement>(null);
-  setTimeout(() => {
-    buttonEl?.current?.click();
-  }, 1000);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => buttonEl.current?.click(), 1000);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const start = async () => {
+    setFailed(false);
+    try {
+      const video = new URLSearchParams(window.location.search).get("video");
+      const roomPath = await createRoom(user, video ?? undefined);
+      window.location.assign(roomPath);
+    } catch (error) {
+      console.error("Unable to create a room", error);
+      setFailed(true);
+    }
+  };
   return (
     <div
       style={{
@@ -20,20 +35,23 @@ export const Create = () => {
         height: "100vh",
       }}
     >
-      <Loader></Loader>
-      <div>Creating room. . .</div>
-      <button
-        style={{ display: "none" }}
+      {failed ? (
+        <Text role="alert" c="red.4">
+          Couldn’t create a room.
+        </Text>
+      ) : (
+        <>
+          <Loader />
+          <Text>Creating room…</Text>
+        </>
+      )}
+      <Button
+        style={failed ? undefined : { display: "none" }}
         ref={buttonEl}
-        onClick={() => {
-          createRoom(
-            user,
-            false,
-            new URLSearchParams(window.location.search).get("video") ??
-              undefined,
-          );
-        }}
-      />
+        onClick={start}
+      >
+        Try again
+      </Button>
     </div>
   );
 };

@@ -1,4 +1,4 @@
-import React, { useCallback, useContext } from "react";
+import React, { useContext, useState } from "react";
 import { serverPath, getUserImage, softWhite } from "../../utils/utils";
 import { ActionIcon, Avatar, Button, Menu, Text } from "@mantine/core";
 import firebase from "firebase/compat/app";
@@ -26,8 +26,7 @@ import styles from "./TopBar.module.css";
 
 export async function createRoom(
   user: firebase.User | undefined,
-  openNewTab: boolean | undefined,
-  video: string = "",
+  video = "",
 ) {
   const uid = user?.uid;
   const token = await user?.getIdToken();
@@ -42,13 +41,14 @@ export async function createRoom(
       video,
     }),
   });
-  const data = await response.json();
-  const { name } = data;
-  if (openNewTab) {
-    window.open("/watch" + name);
-  } else {
-    window.location.assign("/watch" + name);
+  if (!response.ok) {
+    throw new Error(`Room creation failed (HTTP ${response.status})`);
   }
+  const { name } = await response.json();
+  if (typeof name !== "string" || !/^\/[\w-]+$/.test(name)) {
+    throw new Error("Invalid room name in the server response");
+  }
+  return "/watch" + name;
 }
 
 export const NewRoomButton = (props: {
@@ -56,18 +56,50 @@ export const NewRoomButton = (props: {
   openNewTab?: boolean;
 }) => {
   const context = useContext(MetadataContext);
-  const onClick = useCallback(async () => {
-    await createRoom(context.user, props.openNewTab);
-  }, [context.user, props.openNewTab]);
+  const [creating, setCreating] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const onClick = async () => {
+    setCreating(true);
+    setFailed(false);
+    let roomTab: Window | null = null;
+    try {
+      // Open the tab while the click still grants permission to open popups.
+      if (props.openNewTab) {
+        roomTab = window.open("", "_blank");
+        if (roomTab) roomTab.opener = null;
+      }
+      const roomPath = await createRoom(context.user);
+      if (roomTab && !roomTab.closed) {
+        roomTab.location.replace(roomPath);
+      } else {
+        window.location.assign(roomPath);
+      }
+    } catch (error) {
+      roomTab?.close();
+      console.error("Unable to create a room", error);
+      setFailed(true);
+    } finally {
+      setCreating(false);
+    }
+  };
   return (
-    <Button
-      size={props.size}
-      className={styles.newRoomBtn}
-      onClick={onClick}
-      leftSection={<IconCirclePlusFilled size={18} />}
-    >
-      New Room
-    </Button>
+    <div>
+      <Button
+        size={props.size}
+        className={styles.newRoomBtn}
+        onClick={onClick}
+        loading={creating}
+        leftSection={<IconCirclePlusFilled size={18} />}
+      >
+        New Room
+      </Button>
+      {failed && (
+        <Text role="alert" size="sm" c="red.4">
+          Couldn’t create a room. Try again.
+        </Text>
+      )}
+    </div>
   );
 };
 
