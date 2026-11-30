@@ -1,5 +1,5 @@
-import React, { useContext } from "react";
-import { Modal, Button, Table } from "@mantine/core";
+import React, { useContext, useState } from "react";
+import { Alert, Checkbox, Modal, Button, Table } from "@mantine/core";
 import { SubscribeButton } from "../SubscribeButton/SubscribeButton";
 import { MetadataContext } from "../../MetadataContext";
 
@@ -8,26 +8,49 @@ export const ScreenShareModal = ({
   startScreenShare,
 }: {
   closeModal: () => void;
-  startScreenShare: (useMediaSoup: boolean) => void;
+  startScreenShare: (
+    useMediaSoup: boolean,
+    shareAudio: boolean,
+  ) => Promise<string | undefined>;
 }) => {
   const { isSubscriber } = useContext(MetadataContext);
+  const [shareAudio, setShareAudio] = useState(true);
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState<string>();
   const subscribeButton = <SubscribeButton />;
+  const start = async (relay: boolean) => {
+    setError(undefined);
+    setStarting(true);
+    const error = await startScreenShare(relay, shareAudio);
+    setStarting(false);
+    if (error) setError(error);
+    else closeModal();
+  };
   return (
     <Modal
       opened={true}
-      onClose={closeModal}
+      onClose={() => !starting && closeModal()}
+      withCloseButton={!starting}
       title="Share your screen"
       centered
       size="auto"
     >
-      <div>You're about to share your screen.</div>
-      <ul>
-        <li>This feature is only supported on Chrome and Edge on desktop.</li>
-        <li>
-          Audio sharing only works if sharing your entire screen or a browser
-          tab, not an application.
-        </li>
-      </ul>
+      <Checkbox
+        mb="md"
+        label="Share audio"
+        checked={shareAudio}
+        disabled={starting}
+        onChange={(event) => {
+          setShareAudio(event.currentTarget.checked);
+          setError(undefined);
+        }}
+        description="In desktop Chrome or Edge, choose the browser tab playing sound and turn on “Share tab audio” in the picker."
+      />
+      {error && (
+        <Alert color="red" role="alert" mb="md">
+          {error}
+        </Alert>
+      )}
       <Table striped>
         <Table.Thead>
           <Table.Tr>
@@ -67,10 +90,8 @@ export const ScreenShareModal = ({
             <Table.Td></Table.Td>
             <Table.Td>
               <Button
-                onClick={() => {
-                  startScreenShare(false);
-                  closeModal();
-                }}
+                loading={starting}
+                onClick={() => start(false)}
               >
                 Start Screenshare
               </Button>
@@ -79,10 +100,8 @@ export const ScreenShareModal = ({
               {isSubscriber ? (
                 <Button
                   color="orange"
-                  onClick={() => {
-                    startScreenShare(true);
-                    closeModal();
-                  }}
+                  loading={starting}
+                  onClick={() => start(true)}
                 >
                   Start Screenshare w/Relay
                 </Button>

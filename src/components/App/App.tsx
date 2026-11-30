@@ -49,7 +49,7 @@ import {
   type AudioTrackInfo,
 } from "../../utils/clientTranscode";
 import { FileCapture } from "../../utils/fileCapture";
-import { requestFileShareStereo } from "../../utils/fileShareSdp";
+import { requestShareStereo } from "../../utils/shareSdp";
 import firebase from "firebase/compat/app";
 import { SubtitleModal } from "../Modal/SubtitleModal";
 import { HTML } from "./HTML";
@@ -459,16 +459,16 @@ export class App extends React.Component<AppProps, AppState> {
     });
     socket.on("REC:host", async (data: HostState) => {
       let currentMedia = data.video || "";
-      if (this.playingScreenShare() && !isScreenShare(currentMedia)) {
-        this.stopPublishingLocalStream();
-      }
-      if (this.playingFileShare() && this.state.roomMedia !== currentMedia) {
+      if (
+        (this.playingScreenShare() || this.playingFileShare()) &&
+        this.state.roomMedia !== currentMedia
+      ) {
         this.stopPublishingLocalStream(false);
       }
       if (this.playingVBrowser() && !isVBrowser(currentMedia)) {
         this.stopVBrowser();
       }
-      if (this.playingScreenShare() && isScreenShare(currentMedia)) {
+      if (this.playingScreenShare() && this.state.roomMedia === currentMedia) {
         // Ignore, it's probably a reconnection
         return;
       }
@@ -888,9 +888,13 @@ export class App extends React.Component<AppProps, AppState> {
           msg.sdp.sdp = _sdp;
           await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
           const answer = await pc.createAnswer();
-          if (data.sharer && this.playingFileShare() && answer.sdp) {
+          if (
+            data.sharer &&
+            (this.playingFileShare() || this.playingScreenShare()) &&
+            answer.sdp
+          ) {
             // Opus otherwise defaults to mono, which can cancel stereo audio.
-            answer.sdp = requestFileShareStereo(answer.sdp);
+            answer.sdp = requestShareStereo(answer.sdp);
           }
           await pc.setLocalDescription(answer);
           this.sendSignalSS(from, { sdp: pc.localDescription }, !data.sharer);
@@ -1302,32 +1306,72 @@ export class App extends React.Component<AppProps, AppState> {
     }
   };
 
-  startScreenShare = async (useMediaSoup: boolean) => {
-    if (navigator.mediaDevices.getDisplayMedia) {
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        //@ts-expect-error
-        video: { height: 720, logicalSurface: true },
-        audio: {
-          autoGainControl: false,
-          channelCount: 2,
-          echoCancellation: false,
-          noiseSuppression: false,
-          sampleRate: 48000,
-          sampleSize: 16,
-        },
-      });
+  startScreenShare = async (useMediaSoup: boolean, shareAudio: boolean) => {
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      return "Screen sharing is unavailable on this device. To share a tab with sound, use Chrome or Edge on a computer.";
+    }
+    let stream: MediaStream | undefined;
+    try {
+      const options: DisplayMediaStreamOptions & { systemAudio?: "include" } = {
+        video: { height: { ideal: 720 } },
+        audio: shareAudio
+          ? {
+              autoGainControl: false,
+              channelCount: { ideal: 2 },
+              echoCancellation: false,
+              noiseSuppression: false,
+            }
+          : false,
+        systemAudio: shareAudio ? "include" : undefined,
+      };
+      stream = await navigator.mediaDevices.getDisplayMedia(options);
+      if (
+        shareAudio &&
+        !stream.getAudioTracks().some((track) => track.readyState === "live")
+      ) {
+        throw new Error(
+          "No audio was captured. In Chrome or Edge on a computer, select a browser tab and turn on “Share tab audio”. To share video only, turn off “Share audio” here.",
+        );
+      }
+      if (
+        !this.socket?.connected ||
+        !this.haveLock() ||
+        this.localStreamToPublish
+      ) {
+        throw new Error(
+          "Screen sharing could not start. Check that you're connected and have control of the room.",
+        );
+      }
       this.localStreamToPublish = stream;
       this.isLocalStreamAFile = false;
-      this.socket.emit("CMD:joinScreenShare", {
-        file: false,
-        mediasoup: useMediaSoup,
-      });
+      const error = await this.socket
+        .timeout(8000)
+        .emitWithAck("CMD:joinScreenShare", {
+          file: false,
+          mediasoup: useMediaSoup,
+        });
+      if (error) throw new Error(error);
+    } catch (error) {
+      if (stream) {
+        if (this.localStreamToPublish === stream) {
+          this.stopPublishingLocalStream(
+            this.state.roomMedia.split("@")[0] === `screenshare://${clientId}`,
+          );
+        } else {
+          stream.getTracks().forEach((track) => track.stop());
+        }
+      }
+      if (error instanceof Error && error.name === "NotAllowedError") {
+        return "Screen sharing was canceled or permission was denied. Allow screen capture in your browser to try again.";
+      }
+      return error instanceof Error
+        ? error.message
+        : "Unable to share the screen.";
     }
   };
 
   // Share the video to mediasoup
   publishMediasoup = async (mediasoupURL: string) => {
-    const fileShare = this.playingFileShare();
     const localStream = this.localStreamToPublish;
     let device: MediasoupClient.types.Device = null as any;
     let producerTransport: MediasoupClient.types.Transport = null as any;
@@ -1448,7 +1492,7 @@ export class App extends React.Component<AppProps, AppState> {
       if (audioTrack) {
         await producerTransport.produce({
           track: audioTrack,
-          codecOptions: fileShare ? { opusStereo: true } : undefined,
+          codecOptions: { opusStereo: true },
         });
       }
     }
@@ -1682,6 +1726,7 @@ export class App extends React.Component<AppProps, AppState> {
     this.fileCapture?.dispose();
     this.fileCapture = undefined;
     if (
+      this.playingScreenShare() ||
       this.playingFileShare() ||
       this.isLocalStreamAFile ||
       this.state.isFileShareStarting
@@ -1810,34 +1855,16 @@ export class App extends React.Component<AppProps, AppState> {
       };
       pc.ontrack = (event: RTCTrackEvent) => {
         if (this.consumerConn === pc) {
-          this.attachShareTrack(event.track, event.streams[0]);
+          this.attachShareTrack(event.track);
         }
       };
     }
   };
 
-  attachShareTrack = (track: MediaStreamTrack, incoming?: MediaStream) => {
-    const video = this.HTMLInterface.getVideoEl();
-    if (!video) {
-      return;
-    }
-    let hasAudio = track.kind === "audio";
-    if (this.playingFileShare()) {
-      this.HTMLInterface.attachFileShareTrack(track);
-    } else {
-      const stream =
-        video.srcObject instanceof MediaStream
-          ? video.srcObject
-          : incoming ?? new MediaStream();
-      if (!stream.getTrackById(track.id)) {
-        stream.addTrack(track);
-      }
-      if (video.srcObject !== stream) {
-        video.removeAttribute("src");
-        video.srcObject = stream;
-      }
-      hasAudio = stream.getAudioTracks().length > 0;
-    }
+  attachShareTrack = (track: MediaStreamTrack) => {
+    if (!this.HTMLInterface.getVideoEl()) return;
+    this.HTMLInterface.attachShareTrack(track);
+    const hasAudio = track.kind === "audio";
     const play = () => {
       if (!this.playingFileShare() || !this.state.roomPaused) {
         this.localPlay();
@@ -1947,10 +1974,11 @@ export class App extends React.Component<AppProps, AppState> {
     if (!media) {
       return;
     }
+    const screenShare = this.playingScreenShare();
     const fileShare = this.playingFileShare();
     const canAutoplay =
       this.state.isAutoPlayable ||
-      (!fileShare && !this.playingScreenShare() && (await testAutoplay()));
+      (!fileShare && !screenShare && (await testAutoplay()));
     if (this.state.roomMedia !== media) {
       return;
     }
@@ -1960,19 +1988,18 @@ export class App extends React.Component<AppProps, AppState> {
         if (this.state.roomMedia !== media || this.state.roomPaused) {
           return;
         }
-        if (fileShare) {
+        if (fileShare || screenShare) {
           // A viewer can receive the play command before the first WebRTC track.
           if (!this.isLocalStreamAFile && !this.HTMLInterface.hasShareMedia()) {
             return;
           }
-          if (!this.state.isAutoPlayable && !this.isLocalStreamAFile) {
+          if (
+            (!this.state.isAutoPlayable && !this.isLocalStreamAFile) ||
+            (screenShare && this.localStreamToPublish)
+          ) {
             this.localSetMute(true);
           }
-        } else if (
-          !this.state.isAutoPlayable ||
-          (this.localStreamToPublish && !this.isLocalStreamAFile)
-        ) {
-          console.log("auto-muting to allow autoplay or screenshare host");
+        } else if (!this.state.isAutoPlayable) {
           this.localSetMute(true);
         } else {
           this.localSetMute(false);
@@ -2766,8 +2793,8 @@ export class App extends React.Component<AppProps, AppState> {
                     {!loadingMedia &&
                       !this.state.isAutoPlayable &&
                       this.state.roomMedia &&
-                      (!this.playingFileShare() ||
-                        this.HTMLInterface.hasFileShareAudio()) &&
+                      (!(this.playingFileShare() || this.playingScreenShare()) ||
+                        this.HTMLInterface.hasShareAudio()) &&
                       !this.localStreamToPublish && (
                         <Overlay className={styles.flexCenter}>
                           <Button
@@ -2884,7 +2911,7 @@ export class App extends React.Component<AppProps, AppState> {
                         onClick={this.roomTogglePlay}
                       ></video>
                     )}
-                    <audio id="fileShareAudio" />
+                    <audio id="shareAudio" />
                     <div
                         style={{
                           color: softWhite,
