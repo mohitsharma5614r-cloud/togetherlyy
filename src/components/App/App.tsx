@@ -887,23 +887,7 @@ export class App extends React.Component<AppProps, AppState> {
           msg.sdp.sdp = _sdp;
           await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
           const answer = await pc.createAnswer();
-          // Allow stereo audio
-          answer.sdp = answer.sdp?.replace(
-            "useinbandfec=1",
-            "useinbandfec=1; stereo=1; maxaveragebitrate=510000",
-          );
-          // console.log(answer.sdp);
-          // Allow multichannel audio if Chromium
-          //@ts-expect-error
-          const isChromium = Boolean(window.chrome);
-          if (isChromium) {
-            answer.sdp = answer.sdp
-              ?.replace("opus/48000/2", "multiopus/48000/6")
-              .replace(
-                "useinbandfec=1",
-                "channel_mapping=0,4,1,2,3,5; num_streams=4; coupled_streams=2;maxaveragebitrate=510000;minptime=10;useinbandfec=1",
-              );
-          }
+          // Keep the same audio payload types and codecs that the sender offered.
           await pc.setLocalDescription(answer);
           this.sendSignalSS(from, { sdp: pc.localDescription }, !data.sharer);
         } else if (msg.sdp && msg.sdp.type === "answer") {
@@ -1451,6 +1435,7 @@ export class App extends React.Component<AppProps, AppState> {
 
   // Play the video from MediaSoup
   subscribeMediasoup = async (mediaSoupURL: string) => {
+    const attachTrack = this.attachShareTrack;
     let device: MediasoupClient.types.Device = null as any;
     let consumerTransport: MediasoupClient.types.Transport = null as any;
     // =========== socket.io ==========
@@ -1513,20 +1498,6 @@ export class App extends React.Component<AppProps, AppState> {
           }
         });
       });
-    };
-
-    // =========== media handling ==========
-    const addRemoteTrack = (track: MediaStreamTrack) => {
-      let video = this.HTMLInterface.getVideoEl();
-      if (video.srcObject) {
-        // Track already exists, add it
-        (video.srcObject as MediaStream).addTrack(track);
-      } else {
-        const mediaStream = new MediaStream();
-        mediaStream.addTrack(track);
-        video.srcObject = mediaStream;
-      }
-      this.localPlay();
     };
 
     async function consumeAndResume(kind: string) {
@@ -1592,7 +1563,7 @@ export class App extends React.Component<AppProps, AppState> {
           codecOptions,
         });
 
-        addRemoteTrack(consumer.track);
+        attachTrack(consumer.track);
         console.log("SUBSCRIBE: --end of consume");
         return consumer;
       } else {
@@ -1789,17 +1760,44 @@ export class App extends React.Component<AppProps, AppState> {
         }
       };
       pc.ontrack = (event: RTCTrackEvent) => {
-        // Mount the stream from sharer
-        // console.log(stream);
-        const leftVideo = this.HTMLInterface.getVideoEl();
-        if (leftVideo) {
-          leftVideo.src = "";
-          leftVideo.srcObject = event.streams[0];
-          if (!this.playingFileShare() || !this.state.roomPaused) {
-            this.localPlay();
-          }
+        if (this.consumerConn === pc) {
+          this.attachShareTrack(event.track, event.streams[0]);
         }
       };
+    }
+  };
+
+  attachShareTrack = (track: MediaStreamTrack, incoming?: MediaStream) => {
+    const video = this.HTMLInterface.getVideoEl();
+    if (!video) {
+      return;
+    }
+    const stream =
+      video.srcObject instanceof MediaStream
+        ? video.srcObject
+        : incoming ?? new MediaStream();
+    if (!stream.getTrackById(track.id)) {
+      stream.addTrack(track);
+    }
+    if (video.srcObject !== stream) {
+      video.removeAttribute("src");
+      video.srcObject = stream;
+    }
+    const play = () => {
+      if (!this.playingFileShare() || !this.state.roomPaused) {
+        this.localPlay();
+      }
+    };
+    if (
+      this.state.isAutoPlayable &&
+      !this.localStreamToPublish &&
+      stream.getAudioTracks().length > 0 &&
+      navigator.userActivation?.hasBeenActive === false
+    ) {
+      // The room invite opens a new page without an audio playback gesture.
+      this.setState({ isAutoPlayable: false }, play);
+    } else {
+      play();
     }
   };
 
@@ -1887,15 +1885,23 @@ export class App extends React.Component<AppProps, AppState> {
   };
 
   localPlay = async () => {
-    if (!this.state.roomMedia) {
+    const media = this.state.roomMedia;
+    if (!media) {
       return;
     }
     const fileShare = this.playingFileShare();
     const canAutoplay =
-      this.state.isAutoPlayable || (!fileShare && (await testAutoplay()));
+      this.state.isAutoPlayable ||
+      (!fileShare && !this.playingScreenShare() && (await testAutoplay()));
+    if (this.state.roomMedia !== media) {
+      return;
+    }
     this.setState(
       { roomPaused: false, isAutoPlayable: canAutoplay },
       async () => {
+        if (this.state.roomMedia !== media || this.state.roomPaused) {
+          return;
+        }
         if (fileShare) {
           const video = this.HTMLInterface.getVideoEl();
           // A viewer can receive the play command before the first WebRTC track.
@@ -1918,7 +1924,17 @@ export class App extends React.Component<AppProps, AppState> {
           await this.Player().playVideo();
         } catch (e: any) {
           console.warn(e, e.name);
-          if (e.name === "NotSupportedError" && this.usingNative()) {
+          if (this.state.roomMedia !== media || this.state.roomPaused) {
+            return;
+          }
+          if (e.name === "NotAllowedError" && this.usingNative()) {
+            this.setState({ isAutoPlayable: false });
+            const player = this.HTMLInterface;
+            if (!this.state.roomPaused && !player.isMuted()) {
+              this.localSetMute(true);
+              await player.playVideo().catch(console.warn);
+            }
+          } else if (e.name === "NotSupportedError" && this.usingNative()) {
             this.setState({ loading: false, nonPlayableMedia: true });
           }
         }
@@ -2058,7 +2074,30 @@ export class App extends React.Component<AppProps, AppState> {
   };
 
   localToggleMute = () => {
-    this.localSetMute(!this.Player().isMuted());
+    if (this.Player().isMuted()) {
+      this.enableLocalSound();
+    } else {
+      this.localSetMute(true);
+    }
+  };
+
+  enableLocalSound = () => {
+    const player = this.Player();
+    const media = this.state.roomMedia;
+    this.setState({ isAutoPlayable: true });
+    this.localSetMute(false);
+    if (player.getVolume() === 0) {
+      this.localSetVolume(1);
+    }
+    if (media && !this.state.roomPaused) {
+      // Retry playback in the same click that grants permission to play sound.
+      void player.playVideo().catch((error) => {
+        if (error.name === "NotAllowedError" && this.state.roomMedia === media) {
+          this.setState({ isAutoPlayable: false });
+          this.localSetMute(true);
+        }
+      });
+    }
   };
 
   roomSetMedia = (value: string) => {
@@ -2663,18 +2702,14 @@ export class App extends React.Component<AppProps, AppState> {
                     {!loadingMedia &&
                       !this.state.isAutoPlayable &&
                       this.state.roomMedia &&
-                      !this.isLocalStreamAFile && (
+                      !this.localStreamToPublish && (
                       <Overlay className={styles.flexCenter}>
                         <Button
-                          onClick={() => {
-                            this.setState({ isAutoPlayable: true });
-                            this.localSetMute(false);
-                            this.localSetVolume(1);
-                          }}
+                          onClick={this.enableLocalSound}
                           leftSection={<IconVolume />}
                           size="xl"
                         >
-                          Unmute
+                          Enable sound
                         </Button>
                       </Overlay>
                     )}

@@ -397,21 +397,15 @@ export const Controls = (props: ControlsProps) => {
         className={` ${styles.action}`}
         title="Fullscreen"
       />
-      {muted ? (
-        <IconVolumeOff
-          onClick={() => {
-            localToggleMute();
-          }}
-          className={` ${styles.action}`}
-        />
-      ) : (
-        <IconVolume
-          onClick={() => {
-            localToggleMute();
-          }}
-          className={` ${styles.action}`}
-        />
-      )}
+      <ActionIcon
+        aria-label={muted ? "Unmute" : "Mute"}
+        title={muted ? "Unmute" : "Mute"}
+        variant="subtle"
+        color="gray"
+        onClick={localToggleMute}
+      >
+        {muted ? <IconVolumeOff size={20} /> : <IconVolume size={20} />}
+      </ActionIcon>
       <div style={{ width: "100px" }}>
         <Slider
           defaultValue={volume}
