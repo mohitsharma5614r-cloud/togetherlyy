@@ -29,8 +29,8 @@ export const FileShareModal = (props: {
         <Table.Thead>
           <Table.Tr>
             <Table.Th />
-            <Table.Th>WatchParty Free</Table.Th>
-            <Table.Th>WatchParty Plus (Relay)</Table.Th>
+            <Table.Th>Togetherlyy Free</Table.Th>
+            <Table.Th>Togetherlyy Plus (Relay)</Table.Th>
           </Table.Tr>
         </Table.Thead>
 

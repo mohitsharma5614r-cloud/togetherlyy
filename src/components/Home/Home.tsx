@@ -34,36 +34,33 @@ export const Home = () => {
   };
 
   return (
-    <div className={styles.page}>
+    <main className={styles.page}>
       {/* Hero Section */}
       <section className={styles.heroSection}>
         <div>
-          <div className={styles.pillBadge}>
-            <span className={styles.pillDot} />
-            Synchronized Watch Parties
-          </div>
           <h1 className={styles.heroTitle}>
-            Watch together,{" "}
-            <span className={styles.gradientText}>anywhere in sync.</span>
+            Watch together.
+            <span>From anywhere.</span>
           </h1>
           <p className={styles.heroSub}>
-            Stream YouTube, local files, your screen, or a shared cloud browser
-            with friends in real time. No registration or downloads required.
+            Watch YouTube, play a file, or share your screen with friends in a
+            room that stays in sync.
           </p>
           <div className={styles.ctaRow}>
-            <NewRoomButton size="lg" />
+            <NewRoomButton size="md" />
             <form onSubmit={handleJoinRoom} className={styles.joinForm}>
               <input
                 className={styles.joinInput}
-                placeholder="Enter room code..."
+                aria-label="Room code or invite link"
+                placeholder="Room code or link"
                 value={roomCode}
                 onChange={(e) => setRoomCode(e.target.value)}
               />
               <Button
                 type="submit"
                 size="sm"
-                variant="light"
-                color="violet"
+                radius="xl"
+                className={styles.joinButton}
                 rightSection={<IconArrowRight size={14} />}
               >
                 Join
@@ -72,17 +69,18 @@ export const Home = () => {
           </div>
         </div>
 
-        <div className={styles.previewFrame}>
-          <img
-            alt="WatchParty room preview"
-            className={styles.previewImg}
-            src="/screenshot4.png"
-          />
-        </div>
+        <img
+          alt=""
+          className={styles.heroArtwork}
+          src="/togetherlyy-hero.webp"
+          width="1480"
+          height="499"
+          fetchPriority="high"
+        />
       </section>
 
       {/* Watch Sources */}
-      <section className={styles.section}>
+      <section id="features" className={styles.section}>
         <div className={styles.sectionHeader}>
           <div className={styles.sectionEyebrow}>Watch Anything</div>
           <h2 className={styles.sectionTitle}>Every source, one shared room</h2>
@@ -185,7 +183,7 @@ export const Home = () => {
       </section>
 
       {/* How it works */}
-      <section className={styles.section}>
+      <section id="how-it-works" className={styles.section}>
         <div className={styles.sectionHeader}>
           <div className={styles.sectionEyebrow}>Quick Start</div>
           <h2 className={styles.sectionTitle}>Ready in four steps</h2>
@@ -195,7 +193,7 @@ export const Home = () => {
             <div className={styles.stepNum}>01</div>
             <div className={styles.stepTitle}>Make a room</div>
             <div className={styles.stepDesc}>
-              Click New Room to spin up a private WatchParty in one second.
+              Click New Room to start a viewing room.
             </div>
           </div>
           <div className={styles.stepCard}>
@@ -224,7 +222,7 @@ export const Home = () => {
 
       {/* Discord Bot */}
       <DiscordBot />
-    </div>
+    </main>
   );
 };
 
@@ -252,12 +250,8 @@ export const DiscordBot = () => {
   return (
     <section className={styles.section}>
       <div className={styles.spotlightCard}>
-        <div className={styles.previewFrame}>
-          <img
-            alt="WatchParty Discord Bot"
-            className={styles.previewImg}
-            src="/screenshot5.png"
-          />
+        <div className={styles.discordPreview} aria-hidden="true">
+          <IconBrandDiscordFilled size={106} />
         </div>
         <div>
           <div className={styles.sectionEyebrow}>Discord Integration</div>
@@ -265,7 +259,7 @@ export const DiscordBot = () => {
             Launch rooms straight from Discord
           </h2>
           <p className={styles.sectionSub} style={{ marginBottom: 18 }}>
-            Add the WatchParty bot to your server and use{" "}
+            Add the bot to your server and use{" "}
             <code>/watch</code> or <code>/watch video &lt;URL&gt;</code> to
             spin up a room instantly.
           </p>
@@ -273,7 +267,6 @@ export const DiscordBot = () => {
             leftSection={<IconBrandDiscordFilled size={18} />}
             component="a"
             size="lg"
-            color="indigo"
             target="_blank"
             href="https://discord.com/api/oauth2/authorize?client_id=1071394728513380372&permissions=2147485696&scope=bot"
           >

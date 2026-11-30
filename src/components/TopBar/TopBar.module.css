@@ -5,100 +5,128 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  padding: 10px 20px;
-  gap: 12px;
-  background: rgba(8, 9, 15, 0.78);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  gap: 14px;
+  min-height: 62px;
+  padding: 11px clamp(14px, 2vw, 28px);
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
 }
 
-.brandLink {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  text-decoration: none;
-  transition: opacity 0.2s ease;
+.landing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  background: var(--blush);
+  border-bottom: 0;
 }
 
-.brandLink:hover {
-  opacity: 0.9;
-}
-
-.brandIcon {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #7c3aed 0%, #06b6d4 100%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 4px 18px rgba(124, 58, 237, 0.35);
-  flex-shrink: 0;
-}
-
-.brandText {
-  font-family: "Space Grotesk", sans-serif;
-  font-weight: 700;
-  font-size: 20px;
-  letter-spacing: -0.02em;
-  color: #ffffff;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.brandAccent {
-  background: linear-gradient(90deg, #a78bfa 0%, #22d3ee 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-.roomBadge {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 4px 12px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.roomTitle {
-  font-family: "Space Grotesk", sans-serif;
-  font-size: 16px;
-  line-height: 1.2;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-}
-
-.actions {
-  display: flex;
-  margin-left: auto;
-  align-items: center;
-  gap: 8px;
-}
-
+.navigation,
+.actions,
 .socialGroup {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-.newRoomBtn {
-  background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  box-shadow: 0 4px 16px rgba(124, 58, 237, 0.35);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+.navigation > a {
+  padding: 7px 13px;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
 }
 
-.newRoomBtn:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 22px rgba(124, 58, 237, 0.5);
+.navigation > a:hover {
+  background: var(--ink);
+  color: var(--paper);
 }
 
-@media only screen and (max-width: 600px) {
-  .topbar {
-    padding: 10px 12px;
+.brandLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--heading-orange);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.brandIcon {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--orange);
+}
+
+.brandText {
+  font-family: var(--display-font);
+  font-size: 29px;
+  font-weight: 900;
+  line-height: 0.9;
+  letter-spacing: 0.015em;
+  text-transform: uppercase;
+}
+
+.roomBadge {
+  min-width: 0;
+  padding: 4px 10px;
+  border-left: 1px solid var(--line);
+}
+
+.roomTitle {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.announcement {
+  grid-column: 1 / -1;
+  order: 1;
+  width: 100%;
+}
+
+.announcement:empty {
+  display: none;
+}
+
+.actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.newRoomBtn,
+.landing .actions :global(.mantine-Button-root) {
+  background-color: var(--ink);
+  color: var(--paper);
+  border-radius: 999px;
+}
+
+.newRoomBtn:hover,
+.landing .actions :global(.mantine-Button-root):hover {
+  background-color: #382a23;
+  color: var(--paper);
+}
+
+.newRoomBtn :global(.mantine-Button-section) {
+  color: var(--orange);
+}
+
+@media (max-width: 650px) {
+  .landing {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+
+  .navigation {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .landing .socialGroup {
+    display: none;
   }
 }

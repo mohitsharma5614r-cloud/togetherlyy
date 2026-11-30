@@ -2471,7 +2471,7 @@ export class App extends React.Component<AppProps, AppState> {
                         !this.playingVBrowser() && (
                           <Button
                             className={styles.shareButton}
-                            color="blue"
+                            variant="default"
                             disabled={!this.haveLock()}
                             onClick={() => {
                               this.setState({
@@ -2489,7 +2489,7 @@ export class App extends React.Component<AppProps, AppState> {
                           <Button
                             className={styles.shareButton}
                             disabled={!this.haveLock()}
-                            color="green"
+                            variant="default"
                             onClick={() => {
                               this.setState({
                                 isVBrowserModalOpen: true,
@@ -2612,7 +2612,7 @@ export class App extends React.Component<AppProps, AppState> {
                         !this.playingVBrowser() && (
                           <Button
                             className={styles.shareButton}
-                            color="violet"
+                            color="brand"
                             disabled={
                               !this.haveLock() || this.state.isFileShareStarting
                             }
@@ -2649,7 +2649,7 @@ export class App extends React.Component<AppProps, AppState> {
                       <Menu>
                         <Menu.Target>
                           <Button
-                            color="grey"
+                            variant="default"
                             leftSection={<IconList />}
                             rightSection={
                               <Badge circle>{playlist.length}</Badge>
@@ -2893,7 +2893,7 @@ this.state.convertProgress !== undefined && (this.state.convertProgress * 100).t
             <div
               style={{
                 width: this.state.showChatColumn ? 380 : 0,
-                maxWidth: 380,
+                maxWidth: "min(380px, 100%)",
                 padding: this.state.showChatColumn ? undefined : 0,
                 borderWidth: this.state.showChatColumn ? undefined : 0,
               }}
@@ -2938,7 +2938,7 @@ this.state.convertProgress !== undefined && (this.state.convertProgress * 100).t
               </div>
               <div style={{ display: "flex", gap: "4px" }}>
                 <Button
-                  color="grey"
+                  variant="default"
                   onClick={() =>
                     this.setState({
                       showPeopleColumn: !this.state.showPeopleColumn,
@@ -2953,7 +2953,7 @@ this.state.convertProgress !== undefined && (this.state.convertProgress * 100).t
                   People
                 </Button>
                 <Button
-                  color="grey"
+                  variant="default"
                   title="Settings"
                   fullWidth
                   onClick={() => {
@@ -2968,7 +2968,7 @@ this.state.convertProgress !== undefined && (this.state.convertProgress * 100).t
                 <div
                   style={{
                     position: "absolute",
-                    background: "rgba(10, 10, 10, 0.6)",
+                    background: "var(--cream)",
                     zIndex: 200,
                     left: 0,
                     top: 76,

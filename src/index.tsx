@@ -12,7 +12,7 @@ import { TopBar } from "./components/TopBar/TopBar";
 import { Footer } from "./components/Footer/Footer";
 import firebase from "firebase/compat/app";
 import "firebase/auth";
-import { serverPath, softWhite } from "./utils/utils";
+import { serverPath } from "./utils/utils";
 import { Create } from "./components/Create/Create";
 import { Discord } from "./components/Discord/Discord";
 import config from "./config";
@@ -20,27 +20,15 @@ import { DEFAULT_STATE, MetadataContext } from "./MetadataContext";
 import { createTheme, MantineProvider } from "@mantine/core";
 
 const theme = createTheme({
-  white: softWhite,
-  primaryColor: "violet",
+  primaryColor: "brand",
+  primaryShade: 7,
   defaultRadius: "md",
-  fontFamily:
-    '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-  headings: {
-    fontFamily:
-      '"Space Grotesk", "Plus Jakarta Sans", -apple-system, sans-serif',
-  },
+  fontFamily: "var(--body-font)",
+  headings: { fontFamily: "var(--display-font)", fontWeight: "900" },
   colors: {
-    dark: [
-      "#f3f4f6",
-      "#d1d5db",
-      "#9ca3af",
-      "#6b7280",
-      "#374151",
-      "#1f2437",
-      "#151929",
-      "#0e111b",
-      "#08090f",
-      "#05060a",
+    brand: [
+      "#fff2ed", "#ffe2d5", "#ffc4a9", "#ffa27a", "#ff814b", "#ff6623",
+      "#ff5400", "#b93700", "#9c2d00", "#7f2300",
     ],
   },
 });
@@ -53,12 +41,16 @@ if (firebaseConfig) {
 }
 
 // Redirect old-style URLs
-if (window.location.hash && window.location.pathname === "/") {
+if (
+  window.location.pathname === "/" &&
+  window.location.hash &&
+  !["#features", "#how-it-works"].includes(window.location.hash)
+) {
   const hashRoomId = window.location.hash.substring(1);
   window.location.href = "/watch/" + hashRoomId;
 }
 
-class WatchParty extends React.Component {
+class Togetherlyy extends React.Component {
   public state = DEFAULT_STATE;
   async componentDidMount() {
     if (firebaseConfig) {
@@ -88,7 +80,19 @@ class WatchParty extends React.Component {
   render() {
     return (
       // <React.StrictMode>
-      <MantineProvider theme={theme} forceColorScheme="dark">
+      <MantineProvider
+        theme={theme}
+        forceColorScheme="light"
+        cssVariablesResolver={() => ({
+          variables: {},
+          dark: {},
+          light: {
+            "--mantine-color-body": "var(--cream)",
+            "--mantine-color-text": "var(--ink)",
+            "--mantine-color-dimmed": "var(--muted)",
+          },
+        })}
+      >
         <MetadataContext.Provider value={this.state}>
           <BrowserRouter>
             <Route
@@ -159,4 +163,4 @@ class WatchParty extends React.Component {
 }
 const container = document.getElementById("root");
 const root = createRoot(container!);
-root.render(<WatchParty />);
+root.render(<Togetherlyy />);

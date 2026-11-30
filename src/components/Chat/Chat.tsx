@@ -250,7 +250,7 @@ export class Chat extends React.Component<ChatProps> {
           padding: "10px",
           borderRadius: "12px",
           border: "1px solid rgba(255, 255, 255, 0.06)",
-          backgroundColor: "rgba(9, 11, 18, 0.72)",
+          backgroundColor: "var(--cream)",
         }}
       >
         <div
@@ -354,8 +354,8 @@ export class Chat extends React.Component<ChatProps> {
             style={{
               marginTop: 10,
               padding: "6px 8px",
-              borderLeft: "2px solid rgb(46, 137, 212)",
-              background: "rgba(255, 255, 255, 0.06)",
+              borderLeft: "2px solid var(--orange)",
+              background: "var(--cream)",
               display: "flex",
               justifyContent: "space-between",
               alignItems: "center",
@@ -493,7 +493,7 @@ const ChatMessage = ({
             trigger={
               <div
                 style={{ cursor: "pointer", fontWeight: 700 }}
-                title={isSub ? "WatchParty Plus subscriber" : ""}
+                title={isSub ? "Togetherlyy Plus subscriber" : ""}
                 className={`${isSub ? styles.subscriber : styles.light} ${styles.hoverEffect}`}
               >
                 {Boolean(system) && "System"}
@@ -650,7 +650,7 @@ const ChatMessage = ({
                           <span
                             className={styles.reactionCounter}
                             style={{
-                              color: "rgba(255, 255, 255, 0.85)",
+                              color: "var(--ink)",
                               marginLeft: 3,
                             }}
                           >

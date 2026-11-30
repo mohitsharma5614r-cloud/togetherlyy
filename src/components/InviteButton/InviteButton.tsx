@@ -13,7 +13,7 @@ export const InviteButton = () => {
       )}
       <ActionIcon
         size="36px"
-        color="green"
+        radius="xl"
         title="Invite friends"
         onClick={() => setInviteModalOpen(true)}
       >

@@ -139,7 +139,7 @@ export class SubtitleModal extends React.Component<{
               }
             />
             <Button
-              color="violet"
+              color="brand"
               onClick={() => this.uploadSubtitle()}
               disabled={!this.props.haveLock()}
               leftSection={<IconUpload />}

@@ -33,7 +33,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     redisCount("discordBotWatch");
     // Return the generated room URL
     await interaction.reply({
-      content: `Created a new WatchParty${
+      content: `Created a new Togetherlyy${
         preload ? ` with video ${preload}` : ""
       }!
 ${HOST_NAME + "/watch" + data.name}

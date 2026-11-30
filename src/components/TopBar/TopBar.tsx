@@ -1,5 +1,5 @@
 import React, { useContext, useState } from "react";
-import { serverPath, getUserImage, softWhite } from "../../utils/utils";
+import { serverPath, getUserImage } from "../../utils/utils";
 import { ActionIcon, Avatar, Button, Menu, Text } from "@mantine/core";
 import firebase from "firebase/compat/app";
 import "firebase/compat/auth";
@@ -8,7 +8,6 @@ import { SubscribeButton } from "../SubscribeButton/SubscribeButton";
 import { ProfileModal } from "../Modal/ProfileModal";
 import Announce from "../Announce/Announce";
 import { InviteButton } from "../InviteButton/InviteButton";
-import appStyles from "../App/App.module.css";
 import { MetadataContext } from "../../MetadataContext";
 import config from "../../config";
 import {
@@ -20,6 +19,7 @@ import {
   IconDatabase,
   IconLogin,
   IconMailFilled,
+  IconPlayerPlayFilled,
   IconTrash,
 } from "@tabler/icons-react";
 import styles from "./TopBar.module.css";
@@ -263,38 +263,25 @@ export const TopBar = (props: {
   const context = useContext(MetadataContext);
   const subscribeButton = <SubscribeButton />;
   return (
-    <header className={styles.topbar}>
-      <a href="/" className={styles.brandLink}>
-        <div className={styles.brandIcon}>
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <path
-              d="M8 5.5v13l11-6.5-11-6.5z"
-              fill="#ffffff"
-              stroke="#ffffff"
-              strokeWidth="1.5"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </div>
-        {!(props.roomTitle || props.roomDescription) && (
-          <div className={styles.brandText}>
-            <span>Watch</span>
-            <span className={styles.brandAccent}>Party</span>
-          </div>
-        )}
+    <header className={`${styles.topbar} ${props.hideNewRoom ? styles.landing : ""}`}>
+      {props.hideNewRoom && (
+        <nav className={styles.navigation} aria-label="Main navigation">
+          <a href="#features">Features</a>
+          <a href="#how-it-works">How it works</a>
+        </nav>
+      )}
+      <a href="/" className={styles.brandLink} aria-label="Togetherlyy home">
+        <span className={styles.brandIcon} aria-hidden="true">
+          <IconPlayerPlayFilled size={16} />
+        </span>
+        <span className={styles.brandText}>Togetherlyy</span>
       </a>
       {(props.roomTitle || props.roomDescription) && (
         <div className={styles.roomBadge}>
           <div
             className={styles.roomTitle}
             style={{
-              color: props.roomTitleColor || softWhite,
+              color: props.roomTitleColor || "var(--ink)",
             }}
           >
             {props.roomTitle?.toUpperCase()}
@@ -306,8 +293,8 @@ export const TopBar = (props: {
           )}
         </div>
       )}
-      <Announce />
-      <div className={`${appStyles.mobileStack} ${styles.actions}`}>
+      <div className={styles.announcement}><Announce /></div>
+      <div className={styles.actions}>
         <div className={styles.socialGroup}>
           <ActionIcon
             component="a"
@@ -328,7 +315,7 @@ export const TopBar = (props: {
             color="gray"
             size="lg"
             radius="md"
-            href="https://github.com/howardchung/watchparty"
+            href="https://github.com/mohitsharma5614r-cloud/togetherlyy"
             target="_blank"
             rel="noopener noreferrer"
             title="GitHub"

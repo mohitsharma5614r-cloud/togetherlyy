@@ -32,8 +32,8 @@ export const ScreenShareModal = ({
         <Table.Thead>
           <Table.Tr>
             <Table.Th />
-            <Table.Th>WatchParty Free</Table.Th>
-            <Table.Th>WatchParty Plus</Table.Th>
+            <Table.Th>Togetherlyy Free</Table.Th>
+            <Table.Th>Togetherlyy Plus</Table.Th>
           </Table.Tr>
         </Table.Thead>
 

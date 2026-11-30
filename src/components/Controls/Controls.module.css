@@ -2,14 +2,13 @@
   position: relative;
   width: 100%;
   border-radius: 12px;
-  background: rgba(17, 20, 32, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(14px);
+  background: var(--paper);
+  border: 1px solid var(--line);
   padding: 4px 8px;
 }
 
 .controls {
-  color: #f3f4f6;
+  color: var(--ink);
   display: flex;
   align-items: center;
   line-height: 14px;
@@ -26,7 +25,7 @@
 .text {
   font-weight: 600;
   font-size: 0.8em;
-  color: #d1d5db;
+  color: var(--muted);
 }
 
 .action {
@@ -35,5 +34,5 @@
 }
 
 .action:hover {
-  color: #c4b5fd;
+  color: var(--heading-orange);
 }

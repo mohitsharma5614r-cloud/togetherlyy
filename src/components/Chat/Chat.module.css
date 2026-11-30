@@ -54,7 +54,7 @@
 }
 
 .light {
-  color: gainsboro;
+  color: var(--ink);
   font-size: 14px;
 }
 
@@ -63,7 +63,7 @@
 }
 
 .dark {
-  color: gray;
+  color: var(--muted);
 }
 
 .small {
@@ -89,14 +89,14 @@
 
 .comment .commentMenu:hover,
 .comment.selected .commentMenu {
-  background: rgb(46, 137, 212);
+  background: var(--blush);
   transition: background 0.2s ease-in-out;
 }
 
 .comment:hover,
 .comment.selected {
   border-radius: 10px;
-  background: rgba(124, 58, 237, 0.12) !important;
+  background: var(--cream) !important;
 }
 
 .comment:hover .commentMenu,
@@ -113,15 +113,15 @@
 }
 
 .replyInfo {
-  color: rgba(180, 200, 220, 0.95);
+  color: var(--muted);
   font-size: 12px;
   margin-bottom: 2px;
 }
 
 .replyTooltip {
-  background: rgba(20, 28, 36, 0.45);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  color: rgba(240, 248, 255, 0.94);
+  background: var(--ink);
+  border: 1px solid var(--line);
+  color: var(--paper);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   max-width: 360px;
@@ -149,7 +149,7 @@
 }
 
 .reactionMenuContainer div:hover {
-  background-color: rgb(46, 137, 212);
+  background-color: var(--blush);
   transition: background-color 0.2s ease-in-out;
 }
 
@@ -158,7 +158,7 @@
   align-items: center;
   padding: 3px;
   border-radius: 5px;
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--line);
   margin-right: 3px;
   margin-top: 1px;
   min-width: 39px;
@@ -166,11 +166,11 @@
 }
 
 .reactionContainer.highlighted {
-  background: rgb(66, 111, 129);
+  background: var(--blush);
 }
 
 .reactionContainer:hover {
-  background-color: rgb(46, 137, 212);
+  background-color: var(--blush);
   transition: background-color 0.2s ease-in-out;
 }
 
