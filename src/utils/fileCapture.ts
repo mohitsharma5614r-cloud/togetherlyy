@@ -1,107 +1,91 @@
-// Some browsers can play local video files but cannot capture a video element.
-// Use a canvas for the picture and Web Audio for the sound in those browsers.
-export class CanvasFileCapture {
-  private context = new AudioContext();
+export class FileCapture {
+  private readonly context = new AudioContext();
   private video?: HTMLVideoElement;
   private source?: MediaElementAudioSourceNode;
-  private gain?: GainNode;
+  private speaker?: GainNode;
+  private stream?: MediaStream;
+  private stopDrawing?: () => void;
 
-  static isSupported() {
-    return (
-      typeof HTMLCanvasElement.prototype.captureStream === "function" &&
-      typeof AudioContext === "function"
-    );
+  static canCaptureCanvas() {
+    return typeof HTMLCanvasElement.prototype.captureStream === "function";
+  }
+
+  get routesAudio() {
+    return Boolean(this.source);
   }
 
   unlockAudio() {
-    // Call from the file picker button while the browser allows audio to start.
+    // Start from a button press, before the file picker takes focus.
     void this.context.resume().catch(() => {});
   }
 
   private updateVolume = () => {
-    if (this.video && this.gain) {
-      this.gain.gain.value = this.video.muted ? 0 : this.video.volume;
+    if (this.video && this.speaker) {
+      this.speaker.gain.value = this.video.muted ? 0 : this.video.volume;
     }
   };
 
-  private detachVideo() {
-    this.video?.removeEventListener("volumechange", this.updateVolume);
-    this.source?.disconnect();
-    this.gain?.disconnect();
+  capture(video: HTMLVideoElement, nativeStream?: MediaStream) {
+    if (this.context.state !== "running") {
+      throw new Error(
+        "The browser blocked file audio. Start the file share again to enable it.",
+      );
+    }
+    this.video = video;
+    const source = (this.source = this.context.createMediaElementSource(video));
+    const speaker = (this.speaker = this.context.createGain());
+    source.connect(speaker).connect(this.context.destination);
+    video.addEventListener("volumechange", this.updateVolume);
+    this.updateVolume();
+
+    // Capture the decoded audio independently of the host's speaker volume
+    // and of the tracks returned by HTMLMediaElement.captureStream().
+    const output = this.context.createMediaStreamDestination();
+    source.connect(output);
+    const stream = (this.stream = output.stream);
+    if (nativeStream) {
+      nativeStream.getVideoTracks().forEach((track) => stream.addTrack(track));
+      nativeStream.getAudioTracks().forEach((track) => track.stop());
+    } else if (video.videoWidth && video.videoHeight) {
+      this.captureCanvas(video, stream);
+    }
+    return stream;
   }
 
-  capture(video: HTMLVideoElement) {
+  private captureCanvas(video: HTMLVideoElement, stream: MediaStream) {
     const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
     const drawing = canvas.getContext("2d");
-    if (!drawing && video.videoWidth) {
+    if (!drawing) {
       throw new Error("Unable to capture the picture from this file.");
     }
-
-    // A media element can have only one source node. Keep its speaker output
-    // connected across shares, and detach only the broadcast output on stop.
-    if (!this.source || this.video !== video) {
-      this.detachVideo();
-      this.video = video;
-      this.source = this.context.createMediaElementSource(video);
-      this.gain = this.context.createGain();
-      this.source.connect(this.gain).connect(this.context.destination);
-      video.addEventListener("volumechange", this.updateVolume);
-      this.updateVolume();
-    }
-    const source = this.source;
-    const audio = this.context.createMediaStreamDestination();
-    let picture: MediaStream | undefined;
-    let frame: number | undefined;
-    let connected = false;
+    const draw = () => drawing.drawImage(video, 0, 0, canvas.width, canvas.height);
+    draw();
+    canvas.captureStream(30).getVideoTracks().forEach((track) => {
+      stream.addTrack(track);
+    });
     const useVideoFrames = typeof video.requestVideoFrameCallback === "function";
-    const stop = () => {
-      if (frame !== undefined) {
-        if (useVideoFrames) video.cancelVideoFrameCallback(frame);
-        else cancelAnimationFrame(frame);
-        frame = undefined;
-      }
-      if (connected) {
-        source.disconnect(audio);
-        connected = false;
-      }
-      picture?.getTracks().forEach((track) => track.stop());
-      audio.stream.getTracks().forEach((track) => track.stop());
+    let frame = 0;
+    const next = () => {
+      if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) draw();
+      frame = useVideoFrames
+        ? video.requestVideoFrameCallback(next)
+        : requestAnimationFrame(next);
     };
-
-    try {
-      if (video.videoWidth && video.videoHeight && drawing) {
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        const draw = () =>
-          drawing.drawImage(video, 0, 0, canvas.width, canvas.height);
-        draw();
-        picture = canvas.captureStream(30);
-        const next = () => {
-          if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) draw();
-          frame = useVideoFrames
-            ? video.requestVideoFrameCallback(next)
-            : requestAnimationFrame(next);
-        };
-        next();
-      }
-      source.connect(audio);
-      connected = true;
-    } catch (error) {
-      stop();
-      throw error;
-    }
-
-    return {
-      stream: new MediaStream([
-        ...(picture?.getVideoTracks() ?? []),
-        ...audio.stream.getAudioTracks(),
-      ]),
-      stop,
+    next();
+    this.stopDrawing = () => {
+      if (useVideoFrames) video.cancelVideoFrameCallback(frame);
+      else cancelAnimationFrame(frame);
     };
   }
 
   dispose() {
-    this.detachVideo();
+    this.stopDrawing?.();
+    this.stream?.getTracks().forEach((track) => track.stop());
+    this.video?.removeEventListener("volumechange", this.updateVolume);
+    this.source?.disconnect();
+    this.speaker?.disconnect();
     void this.context.close().catch(() => {});
   }
 }

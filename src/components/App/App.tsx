@@ -48,7 +48,7 @@ import {
   isClientTranscodeSupported,
   type AudioTrackInfo,
 } from "../../utils/clientTranscode";
-import { CanvasFileCapture } from "../../utils/fileCapture";
+import { FileCapture } from "../../utils/fileCapture";
 import firebase from "firebase/compat/app";
 import { SubtitleModal } from "../Modal/SubtitleModal";
 import { HTML } from "./HTML";
@@ -163,6 +163,7 @@ interface AppState {
   isScreenShareModalOpen: boolean;
   isFileShareModalOpen: boolean;
   isFileShareStarting: boolean;
+  filePlayerVersion: number;
   isSubtitleModalOpen: boolean;
   isMultiSelectModalOpen: boolean;
   roomLock: string;
@@ -240,6 +241,7 @@ export class App extends React.Component<AppProps, AppState> {
     isScreenShareModalOpen: false,
     isFileShareModalOpen: false,
     isFileShareStarting: false,
+    filePlayerVersion: 0,
     isSubtitleModalOpen: false,
     isMultiSelectModalOpen: false,
     roomLock: "",
@@ -286,8 +288,7 @@ export class App extends React.Component<AppProps, AppState> {
   localStreamToPublish?: MediaStream;
   isLocalStreamAFile = false;
   fileShareUrl?: string;
-  canvasFileCapture?: CanvasFileCapture;
-  stopCanvasFileCapture?: () => void;
+  fileCapture?: FileCapture;
   transcoder?: ClientTranscoder;
   publisherConns: PCDict = {};
   consumerConn?: RTCPeerConnection;
@@ -335,8 +336,7 @@ export class App extends React.Component<AppProps, AppState> {
     document.removeEventListener("fullscreenchange", this.onFullScreenChange);
     document.removeEventListener("keydown", this.onKeydown);
     window.clearInterval(this.heartbeat);
-    this.stopCanvasFileCapture?.();
-    this.canvasFileCapture?.dispose();
+    this.fileCapture?.dispose();
   }
 
   init = async () => {
@@ -1184,16 +1184,21 @@ export class App extends React.Component<AppProps, AppState> {
       return;
     }
     const nativeCapture = leftVideo.captureStream ?? leftVideo.mozCaptureStream;
-    if (!nativeCapture && !CanvasFileCapture.isSupported()) {
+    if (typeof AudioContext === "function") {
+      try {
+        this.fileCapture ??= new FileCapture();
+        this.fileCapture.unlockAudio();
+      } catch (error) {
+        console.warn("Could not initialize file audio capture", error);
+      }
+    }
+    const fileCapture = this.fileCapture;
+    if (!nativeCapture && !(fileCapture && FileCapture.canCaptureCanvas())) {
       this.showError(
         "This browser can't share a video from your device. Try the latest Chrome, Edge, Firefox, or Safari.",
       );
       return;
     }
-    const canvasCapture = nativeCapture
-      ? undefined
-      : (this.canvasFileCapture ??= new CanvasFileCapture());
-    canvasCapture?.unlockAudio();
     const file = (await openFileSelector())?.[0];
     if (
       !file ||
@@ -1251,10 +1256,13 @@ export class App extends React.Component<AppProps, AppState> {
         }
         throw error;
       });
-      const capture = canvasCapture?.capture(leftVideo);
-      this.localStreamToPublish =
-        capture?.stream ?? nativeCapture?.call(leftVideo);
-      this.stopCanvasFileCapture = capture?.stop;
+      this.localStreamToPublish = nativeCapture?.call(leftVideo);
+      if (fileCapture) {
+        this.localStreamToPublish = fileCapture.capture(
+          leftVideo,
+          this.localStreamToPublish,
+        );
+      }
       this.isLocalStreamAFile = true;
       if (!this.localStreamToPublish?.getTracks().length) {
         throw new Error("No playable tracks were found in this file.");
@@ -1655,9 +1663,22 @@ export class App extends React.Component<AppProps, AppState> {
   };
 
   stopPublishingLocalStream = (notifyRoom = true) => {
-    this.stopCanvasFileCapture?.();
-    this.stopCanvasFileCapture = undefined;
-    if (this.isLocalStreamAFile || this.state.isFileShareStarting) {
+    if (this.fileCapture?.routesAudio) {
+      const volume = this.HTMLInterface.getVolume();
+      // A Web Audio source stays bound to its element. Give the next source
+      // a fresh video element, including URLs without Web Audio CORS access.
+      this.setState(
+        ({ filePlayerVersion }) => ({ filePlayerVersion: filePlayerVersion + 1 }),
+        () => this.HTMLInterface.setVolume(volume),
+      );
+    }
+    this.fileCapture?.dispose();
+    this.fileCapture = undefined;
+    if (
+      this.playingFileShare() ||
+      this.isLocalStreamAFile ||
+      this.state.isFileShareStarting
+    ) {
       this.HTMLInterface.pauseVideo();
       this.HTMLInterface.clearState();
     }
@@ -1793,16 +1814,22 @@ export class App extends React.Component<AppProps, AppState> {
     if (!video) {
       return;
     }
-    const stream =
-      video.srcObject instanceof MediaStream
-        ? video.srcObject
-        : incoming ?? new MediaStream();
-    if (!stream.getTrackById(track.id)) {
-      stream.addTrack(track);
-    }
-    if (video.srcObject !== stream) {
-      video.removeAttribute("src");
-      video.srcObject = stream;
+    let hasAudio = track.kind === "audio";
+    if (this.playingFileShare()) {
+      this.HTMLInterface.attachFileShareTrack(track);
+    } else {
+      const stream =
+        video.srcObject instanceof MediaStream
+          ? video.srcObject
+          : incoming ?? new MediaStream();
+      if (!stream.getTrackById(track.id)) {
+        stream.addTrack(track);
+      }
+      if (video.srcObject !== stream) {
+        video.removeAttribute("src");
+        video.srcObject = stream;
+      }
+      hasAudio = stream.getAudioTracks().length > 0;
     }
     const play = () => {
       if (!this.playingFileShare() || !this.state.roomPaused) {
@@ -1812,12 +1839,15 @@ export class App extends React.Component<AppProps, AppState> {
     if (
       this.state.isAutoPlayable &&
       !this.localStreamToPublish &&
-      stream.getAudioTracks().length > 0 &&
+      hasAudio &&
       navigator.userActivation?.hasBeenActive === false
     ) {
       // The room invite opens a new page without an audio playback gesture.
       this.setState({ isAutoPlayable: false }, play);
     } else {
+      if (this.playingFileShare() && hasAudio && this.state.roomPaused) {
+        this.refreshControls();
+      }
       play();
     }
   };
@@ -1924,9 +1954,8 @@ export class App extends React.Component<AppProps, AppState> {
           return;
         }
         if (fileShare) {
-          const video = this.HTMLInterface.getVideoEl();
           // A viewer can receive the play command before the first WebRTC track.
-          if (!this.isLocalStreamAFile && !video?.srcObject) {
+          if (!this.isLocalStreamAFile && !this.HTMLInterface.hasShareMedia()) {
             return;
           }
           if (!this.state.isAutoPlayable && !this.isLocalStreamAFile) {
@@ -2006,6 +2035,7 @@ export class App extends React.Component<AppProps, AppState> {
       ? this.state.roomPaused
       : this.Player().shouldPlay();
     if (shouldPlay) {
+      this.fileCapture?.unlockAudio();
       this.socket.emit("CMD:play");
       this.localPlay();
     } else {
@@ -2110,15 +2140,21 @@ export class App extends React.Component<AppProps, AppState> {
     if (player.getVolume() === 0) {
       this.localSetVolume(1);
     }
-    if (media && !this.state.roomPaused) {
-      // Retry playback in the same click that grants permission to play sound.
-      void player.playVideo().catch((error) => {
-        if (error.name === "NotAllowedError" && this.state.roomMedia === media) {
-          this.setState({ isAutoPlayable: false });
-          this.localSetMute(true);
-        }
-      });
+    if (!media || (this.state.roomPaused && !this.playingFileShare())) {
+      return;
     }
+    // Retry playback in the same click that grants permission to play sound.
+    const playback = this.state.roomPaused
+      ? this.HTMLInterface.primeFileShareAudio(
+          () => this.state.roomMedia === media && this.state.roomPaused,
+        )
+      : player.playVideo();
+    void playback.catch((error) => {
+      if (error.name === "NotAllowedError" && this.state.roomMedia === media) {
+        this.setState({ isAutoPlayable: false });
+        this.localSetMute(true);
+      }
+    });
   };
 
   roomSetMedia = (value: string) => {
@@ -2723,17 +2759,19 @@ export class App extends React.Component<AppProps, AppState> {
                     {!loadingMedia &&
                       !this.state.isAutoPlayable &&
                       this.state.roomMedia &&
+                      (!this.playingFileShare() ||
+                        this.HTMLInterface.hasFileShareAudio()) &&
                       !this.localStreamToPublish && (
-                      <Overlay className={styles.flexCenter}>
-                        <Button
-                          onClick={this.enableLocalSound}
-                          leftSection={<IconVolume />}
-                          size="xl"
-                        >
-                          Enable sound
-                        </Button>
-                      </Overlay>
-                    )}
+                        <Overlay className={styles.flexCenter}>
+                          <Button
+                            onClick={this.enableLocalSound}
+                            leftSection={<IconVolume />}
+                            size="xl"
+                          >
+                            Enable sound
+                          </Button>
+                        </Overlay>
+                      )}
                     {(loadingMedia ||
                       !this.state.roomMedia ||
                       this.state.nonPlayableMedia) &&
@@ -2823,6 +2861,7 @@ export class App extends React.Component<AppProps, AppState> {
                       />
                     ) : (
                       <video
+                        key={this.state.filePlayerVersion}
                         style={{
                           display:
                             (this.usingNative() && !loadingMedia) ||
@@ -2838,6 +2877,7 @@ export class App extends React.Component<AppProps, AppState> {
                         onClick={this.roomTogglePlay}
                       ></video>
                     )}
+                    <audio id="fileShareAudio" />
                     <div
                         style={{
                           color: softWhite,

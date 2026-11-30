@@ -11,6 +11,49 @@ export class HTML implements Player {
     return document.getElementById(this.elId) as HTMLMediaElement;
   };
 
+  private getFileShareAudio = () =>
+    document.getElementById("fileShareAudio") as HTMLAudioElement | null;
+
+  private getAudioOutput = () => {
+    const audio = this.getFileShareAudio();
+    return audio?.srcObject ? audio : this.getVideoEl();
+  };
+
+  hasShareMedia = () =>
+    Boolean(this.getVideoEl()?.srcObject || this.getFileShareAudio()?.srcObject);
+
+  hasFileShareAudio = () => Boolean(this.getFileShareAudio()?.srcObject);
+
+  primeFileShareAudio = async (shouldPause: () => boolean) => {
+    const audio = this.getFileShareAudio();
+    if (audio?.srcObject && audio.paused) {
+      await audio.play();
+      if (shouldPause()) audio.pause();
+    }
+  };
+
+  attachFileShareTrack = (track: MediaStreamTrack) => {
+    const video = this.getVideoEl();
+    const audio = this.getFileShareAudio();
+    if (track.kind === "audio" && audio) {
+      if (!audio.srcObject) {
+        audio.muted = video.muted;
+        audio.volume = video.volume;
+      }
+      const stream = audio.srcObject;
+      if (!(stream instanceof MediaStream && stream.getTrackById(track.id))) {
+        audio.srcObject = new MediaStream([track]);
+      }
+      video.muted = true;
+    } else if (track.kind === "video") {
+      const stream = video.srcObject;
+      if (!(stream instanceof MediaStream && stream.getTrackById(track.id))) {
+        video.removeAttribute("src");
+        video.srcObject = new MediaStream([track]);
+      }
+    }
+  };
+
   getCurrentTime = () => {
     return this.getVideoEl()?.currentTime ?? 0;
   };
@@ -20,7 +63,7 @@ export class HTML implements Player {
   };
 
   isMuted = () => {
-    return this.getVideoEl()?.muted ?? false;
+    return this.getAudioOutput()?.muted ?? false;
   };
 
   isSubtitled = () => {
@@ -46,15 +89,21 @@ export class HTML implements Player {
   };
 
   playVideo = async () => {
-    if (this.getVideoEl()) {
-      await this.getVideoEl().play();
+    const video = this.getVideoEl();
+    const audio = this.getFileShareAudio();
+    if (audio?.srcObject) {
+      await Promise.all([
+        audio.play(),
+        video?.srcObject ? video.play() : undefined,
+      ]);
+    } else {
+      await video?.play();
     }
   };
 
   pauseVideo = () => {
-    if (this.getVideoEl()) {
-      this.getVideoEl().pause();
-    }
+    this.getVideoEl()?.pause();
+    this.getFileShareAudio()?.pause();
   };
 
   seekVideo = (time: number) => {
@@ -69,9 +118,9 @@ export class HTML implements Player {
   };
 
   setMute = (muted: boolean) => {
-    const leftVideo = this.getVideoEl();
-    if (leftVideo) {
-      leftVideo.muted = muted;
+    const output = this.getAudioOutput();
+    if (output) {
+      output.muted = muted;
     }
     const audio = document.getElementById("iPhoneAudio") as HTMLAudioElement;
     if (audio) {
@@ -80,13 +129,14 @@ export class HTML implements Player {
   };
 
   setVolume = (volume: number) => {
-    if (this.getVideoEl()) {
-      this.getVideoEl().volume = volume;
+    const output = this.getAudioOutput();
+    if (output) {
+      output.volume = volume;
     }
   };
 
   getVolume = (): number => {
-    return this.getVideoEl()?.volume ?? 1;
+    return this.getAudioOutput()?.volume ?? 1;
   };
 
   setSubtitleMode = (mode?: TextTrackMode) => {
@@ -115,6 +165,16 @@ export class HTML implements Player {
 
   clearState = () => {
     const leftVideo = this.getVideoEl();
+    const audio = this.getFileShareAudio();
+    if (audio?.srcObject) {
+      audio.pause();
+      if (leftVideo) {
+        leftVideo.muted = audio.muted;
+        leftVideo.volume = audio.volume;
+      }
+      audio.srcObject = null;
+    }
+    if (!leftVideo) return;
 
     // Clear src and srcObject
     leftVideo.src = "";
