@@ -48,6 +48,7 @@ import {
   isClientTranscodeSupported,
   type AudioTrackInfo,
 } from "../../utils/clientTranscode";
+import { CanvasFileCapture } from "../../utils/fileCapture";
 import firebase from "firebase/compat/app";
 import { SubtitleModal } from "../Modal/SubtitleModal";
 import { HTML } from "./HTML";
@@ -285,6 +286,8 @@ export class App extends React.Component<AppProps, AppState> {
   localStreamToPublish?: MediaStream;
   isLocalStreamAFile = false;
   fileShareUrl?: string;
+  canvasFileCapture?: CanvasFileCapture;
+  stopCanvasFileCapture?: () => void;
   transcoder?: ClientTranscoder;
   publisherConns: PCDict = {};
   consumerConn?: RTCPeerConnection;
@@ -332,6 +335,8 @@ export class App extends React.Component<AppProps, AppState> {
     document.removeEventListener("fullscreenchange", this.onFullScreenChange);
     document.removeEventListener("keydown", this.onKeydown);
     window.clearInterval(this.heartbeat);
+    this.stopCanvasFileCapture?.();
+    this.canvasFileCapture?.dispose();
   }
 
   init = async () => {
@@ -1177,9 +1182,7 @@ export class App extends React.Component<AppProps, AppState> {
     useMediaSoup: boolean,
     options?: { convert?: boolean },
   ) => {
-    const files = await openFileSelector();
-    const file = files?.[0];
-    if (!file || this.state.isFileShareStarting || this.localStreamToPublish) {
+    if (this.state.isFileShareStarting || this.localStreamToPublish) {
       return;
     }
     if (options?.convert && !isClientTranscodeSupported()) {
@@ -1188,9 +1191,29 @@ export class App extends React.Component<AppProps, AppState> {
     }
     const leftVideo = this.HTMLInterface.getVideoEl() as HTMLVideoElement & {
       captureStream?: () => MediaStream;
+      mozCaptureStream?: () => MediaStream;
     };
-    if (!leftVideo?.captureStream) {
-      this.showError("Your browser doesn't support sharing local files.");
+    if (!leftVideo) {
+      return;
+    }
+    const nativeCapture = leftVideo.captureStream ?? leftVideo.mozCaptureStream;
+    if (!nativeCapture && !CanvasFileCapture.isSupported()) {
+      this.showError(
+        "This browser can't share a video from your device. Try the latest Chrome, Edge, Firefox, or Safari.",
+      );
+      return;
+    }
+    const canvasCapture = nativeCapture
+      ? undefined
+      : (this.canvasFileCapture ??= new CanvasFileCapture());
+    canvasCapture?.unlockAudio();
+    const file = (await openFileSelector())?.[0];
+    if (
+      !file ||
+      this.state.isFileShareStarting ||
+      this.localStreamToPublish ||
+      this.HTMLInterface.getVideoEl() !== leftVideo
+    ) {
       return;
     }
     if (!this.socket?.connected || !this.haveLock()) {
@@ -1218,10 +1241,27 @@ export class App extends React.Component<AppProps, AppState> {
         leftVideo.src = this.fileShareUrl;
       }
       // Capture once the file is playing so its tracks are ready for the first viewer.
-      await leftVideo.play();
-      this.localStreamToPublish = leftVideo.captureStream();
+      await leftVideo.play().catch((error: unknown) => {
+        if (
+          error instanceof Error &&
+          error.name === "NotSupportedError" &&
+          !options?.convert
+        ) {
+          const alternate = isClientTranscodeSupported()
+            ? "Try Convert in Share a file, or use an MP4 with H.264 video and AAC audio."
+            : "Try an MP4 with H.264 video and AAC audio.";
+          throw new Error(
+            `This file format can't play directly in your browser. ${alternate}`,
+          );
+        }
+        throw error;
+      });
+      const capture = canvasCapture?.capture(leftVideo);
+      this.localStreamToPublish =
+        capture?.stream ?? nativeCapture?.call(leftVideo);
+      this.stopCanvasFileCapture = capture?.stop;
       this.isLocalStreamAFile = true;
-      if (!this.localStreamToPublish.getTracks().length) {
+      if (!this.localStreamToPublish?.getTracks().length) {
         throw new Error("No playable tracks were found in this file.");
       }
       const error = await this.socket
@@ -1623,6 +1663,8 @@ export class App extends React.Component<AppProps, AppState> {
   };
 
   stopPublishingLocalStream = (notifyRoom = true) => {
+    this.stopCanvasFileCapture?.();
+    this.stopCanvasFileCapture = undefined;
     if (this.isLocalStreamAFile || this.state.isFileShareStarting) {
       this.HTMLInterface.pauseVideo();
       this.HTMLInterface.clearState();
