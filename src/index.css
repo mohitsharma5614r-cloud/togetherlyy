@@ -1,0 +1,50 @@
+:root {
+  --wp-bg: #08090f;
+  --wp-surface: rgba(17, 20, 32, 0.78);
+  --wp-surface-solid: #111420;
+  --wp-border: rgba(255, 255, 255, 0.08);
+  --wp-border-strong: rgba(255, 255, 255, 0.14);
+  --wp-accent: #7c3aed;
+  --wp-accent-2: #06b6d4;
+  --wp-text: #f3f4f6;
+  --wp-text-muted: #9ca3af;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  overflow-y: overlay;
+  background-color: var(--wp-bg);
+  color: var(--wp-text);
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+::-webkit-scrollbar-corner {
+  background: rgba(0, 0, 0, 0);
+}

@@ -1,0 +1,171 @@
+:global(#leftVideo)::-webkit-media-controls {
+  display: none !important;
+}
+
+.videoContent {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 14px;
+}
+
+.playerContainer {
+  height: 100%;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48vh;
+  background: radial-gradient(
+      circle at 50% 40%,
+      rgba(124, 58, 237, 0.08),
+      transparent 65%
+    ),
+    #05060b;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+}
+
+.emptyStage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 32px 24px;
+  max-width: 440px;
+  border-radius: 18px;
+  background: rgba(17, 20, 32, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(12px);
+  gap: 10px;
+}
+
+.emptyStageIcon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: linear-gradient(
+    135deg,
+    rgba(124, 58, 237, 0.28),
+    rgba(6, 182, 212, 0.22)
+  );
+  border: 1px solid rgba(167, 139, 250, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #c4b5fd;
+  margin-bottom: 4px;
+}
+
+.emptyStageTitle {
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.emptyStageSub {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #9ca3af;
+}
+
+.roomWorkspace {
+  margin: 12px 16px 14px;
+  display: flex;
+  column-gap: 18px;
+  row-gap: 12px;
+}
+
+.toolbarCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(17, 20, 32, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(12px);
+}
+
+.sidebarPanel {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 16px;
+  background: rgba(17, 20, 32, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(14px);
+}
+
+.flexCenter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mobileStack {
+  display: flex;
+  gap: 8px;
+  @media only screen and (max-width: 600px) {
+    flex-direction: column;
+    width: calc(100% - 8px);
+  }
+}
+
+.mobileWrap {
+  @media only screen and (max-width: 600px) {
+    flex-wrap: wrap;
+  }
+}
+
+.leftColumn {
+  flex-grow: 1;
+}
+
+.rightColumn {
+  flex-shrink: 0;
+}
+
+.expandButton {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  top: 50%;
+  right: -16px;
+  z-index: 20;
+}
+
+.fullHeightColumn {
+  height: calc(100vh - 86px);
+  transition: width ease-out 0.35s, padding ease-out 0.35s;
+  &.leftColumn {
+    @media only screen and (max-width: 600px) {
+      height: initial;
+    }
+  }
+}
+
+.fullHeightColumnFullscreen {
+  height: calc(100vh);
+  transition: width ease-out 0.35s;
+}
+
+.shareButton {
+  min-width: 130px;
+}
+
+@media only screen and (max-width: 600px) {
+  .roomWorkspace {
+    margin: 8px;
+    flex-direction: column;
+  }
+}

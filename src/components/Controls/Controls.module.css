@@ -1,0 +1,39 @@
+.controlsContainer {
+  position: relative;
+  width: 100%;
+  border-radius: 12px;
+  background: rgba(17, 20, 32, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(14px);
+  padding: 4px 8px;
+}
+
+.controls {
+  color: #f3f4f6;
+  display: flex;
+  align-items: center;
+  line-height: 14px;
+  padding: 6px 8px;
+  gap: 8px;
+}
+
+@media only screen and (max-width: 600px) {
+  .controls {
+    flex-wrap: wrap;
+  }
+}
+
+.text {
+  font-weight: 600;
+  font-size: 0.8em;
+  color: #d1d5db;
+}
+
+.action {
+  cursor: pointer;
+  transition: color 0.15s ease, transform 0.15s ease;
+}
+
+.action:hover {
+  color: #c4b5fd;
+}
