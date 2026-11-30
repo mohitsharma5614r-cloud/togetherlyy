@@ -67,6 +67,8 @@ export interface ClientTranscoderOptions {
   onError?: (err: Error) => void;
   /** Which audio track (AudioTrackInfo.id) to start with. Defaults to the primary track, or the first playable one. */
   audioTrackId?: number;
+  /** Use compatible stereo audio and report any failure to keep the selected track. */
+  normalizeAudio?: boolean;
   /**
    * Called once the file's audio tracks are known (before conversion starts), and again whenever the selected track
    * changes. Lists every audio track, including ones this browser may not be able to play.
@@ -501,7 +503,7 @@ export class ClientTranscoder {
     );
     if (audioProblem) {
       const message = `Can't play audio track "${this.audioInfos.find((t) => t.id === audioProblem.track.id)?.label}" in this browser (${audioProblem.reason.replace(/_/g, " ")})`;
-      if (this.audioChosenByUser) {
+      if (this.audioChosenByUser || this.opts.normalizeAudio) {
         await conversion.cancel();
         throw new Error(message);
       }
@@ -803,6 +805,13 @@ export class ClientTranscoder {
 
   /** Whether the track can go into the output as-is, because the browser can already play it from an MP4 */
   private async canCopyAudio(track: InputAudioTrack): Promise<boolean> {
+    if (
+      this.opts.normalizeAudio &&
+      (track.numberOfChannels > 2 ||
+        (track.codec !== "aac" && track.codec !== "opus"))
+    ) {
+      return false;
+    }
     const mb = this.mb;
     const codecString = await track.getCodecParameterString();
     return Boolean(

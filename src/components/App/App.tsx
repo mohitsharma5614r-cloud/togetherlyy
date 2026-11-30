@@ -1111,11 +1111,13 @@ export class App extends React.Component<AppProps, AppState> {
     video: HTMLMediaElement,
     startTime: number,
     onError: (err: Error) => void,
+    normalizeAudio = false,
   ) => {
     const transcoder = new ClientTranscoder({
       source,
       video,
       startTime,
+      normalizeAudio,
       onProgress: (fraction) => {
         if (this.transcoder === transcoder) {
           this.setState({ convertProgress: fraction });
@@ -1169,7 +1171,8 @@ export class App extends React.Component<AppProps, AppState> {
     if (this.state.isFileShareStarting || this.localStreamToPublish) {
       return;
     }
-    if (options?.convert && !isClientTranscodeSupported()) {
+    const canConvert = isClientTranscodeSupported();
+    if (options?.convert && !canConvert) {
       this.showError("Your browser doesn't support converting videos");
       return;
     }
@@ -1206,16 +1209,24 @@ export class App extends React.Component<AppProps, AppState> {
       );
       return;
     }
+    const isMkv = /\.mkv$/i.test(file.name) || file.type === "video/x-matroska";
+    const convert = options?.convert || (isMkv && canConvert);
 
     this.setState({ isFileShareStarting: true });
     this.stopConvert();
     this.HTMLInterface.clearState();
     try {
-      if (options?.convert) {
-        const transcoder = this.createTranscoder(file, leftVideo, 0, (err) => {
-          this.showError(`Conversion failed: ${err.message}`);
-          this.stopPublishingLocalStream();
-        });
+      if (convert) {
+        const transcoder = this.createTranscoder(
+          file,
+          leftVideo,
+          0,
+          (err) => {
+            this.showError(`Conversion failed: ${err.message}`);
+            this.stopPublishingLocalStream();
+          },
+          isMkv,
+        );
         await transcoder.start();
         if (this.transcoder !== transcoder) {
           return;
@@ -1229,7 +1240,7 @@ export class App extends React.Component<AppProps, AppState> {
         if (
           error instanceof Error &&
           error.name === "NotSupportedError" &&
-          !options?.convert
+          !convert
         ) {
           const alternate = isClientTranscodeSupported()
             ? "Try Convert in Share a file, or use an MP4 with H.264 video and AAC audio."
@@ -1247,6 +1258,16 @@ export class App extends React.Component<AppProps, AppState> {
       this.isLocalStreamAFile = true;
       if (!this.localStreamToPublish?.getTracks().length) {
         throw new Error("No playable tracks were found in this file.");
+      }
+      if (isMkv && !this.localStreamToPublish.getAudioTracks().length) {
+        const message =
+          "No MKV audio was captured. Try the latest Chrome or Edge, or use an MP4 with AAC audio.";
+        if (this.transcoder?.getAudioTracks().length) {
+          throw new Error(message);
+        }
+        if (!canConvert) {
+          this.showError(message);
+        }
       }
       const error = await this.socket
         .timeout(8000)
