@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import { Button } from "@mantine/core";
 import {
   IconArrowRight,
-  IconBrandDiscordFilled,
   IconBrandYoutubeFilled,
   IconBrowser,
   IconFile,
@@ -219,9 +218,6 @@ export const Home = () => {
           </div>
         </div>
       </section>
-
-      {/* Discord Bot */}
-      <DiscordBot />
     </main>
   );
 };
@@ -243,37 +239,5 @@ const Feature = ({
       <h4 className={styles.featureTitle}>{title}</h4>
       <p className={styles.featureText}>{text}</p>
     </div>
-  );
-};
-
-export const DiscordBot = () => {
-  return (
-    <section className={styles.section}>
-      <div className={styles.spotlightCard}>
-        <div className={styles.discordPreview} aria-hidden="true">
-          <IconBrandDiscordFilled size={106} />
-        </div>
-        <div>
-          <div className={styles.sectionEyebrow}>Discord Integration</div>
-          <h2 className={styles.sectionTitle}>
-            Launch rooms straight from Discord
-          </h2>
-          <p className={styles.sectionSub} style={{ marginBottom: 18 }}>
-            Add the bot to your server and use{" "}
-            <code>/watch</code> or <code>/watch video &lt;URL&gt;</code> to
-            spin up a room instantly.
-          </p>
-          <Button
-            leftSection={<IconBrandDiscordFilled size={18} />}
-            component="a"
-            size="lg"
-            target="_blank"
-            href="https://discord.com/api/oauth2/authorize?client_id=1071394728513380372&permissions=2147485696&scope=bot"
-          >
-            Add to Discord
-          </Button>
-        </div>
-      </div>
-    </section>
   );
 };

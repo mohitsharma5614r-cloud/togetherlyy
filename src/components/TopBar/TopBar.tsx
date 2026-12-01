@@ -11,9 +11,7 @@ import { InviteButton } from "../InviteButton/InviteButton";
 import { MetadataContext } from "../../MetadataContext";
 import config from "../../config";
 import {
-  IconBrandDiscord,
   IconBrandFacebookFilled,
-  IconBrandGithub,
   IconBrandGoogleFilled,
   IconCirclePlusFilled,
   IconDatabase,
@@ -295,34 +293,6 @@ export const TopBar = (props: {
       )}
       <div className={styles.announcement}><Announce /></div>
       <div className={styles.actions}>
-        <div className={styles.socialGroup}>
-          <ActionIcon
-            component="a"
-            variant="subtle"
-            color="gray"
-            size="lg"
-            radius="md"
-            href="https://discord.gg/3rYj5HV"
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Discord"
-          >
-            <IconBrandDiscord size={18} />
-          </ActionIcon>
-          <ActionIcon
-            component="a"
-            variant="subtle"
-            color="gray"
-            size="lg"
-            radius="md"
-            href="https://github.com/mohitsharma5614r-cloud/togetherlyy"
-            target="_blank"
-            rel="noopener noreferrer"
-            title="GitHub"
-          >
-            <IconBrandGithub size={18} />
-          </ActionIcon>
-        </div>
         {!props.hideNewRoom && <NewRoomButton openNewTab />}
         {!props.hideMyRooms && context.user && <ListRoomsButton />}
         {subscribeButton}

@@ -232,15 +232,6 @@
   border-radius: 8px;
 }
 
-.discordPreview {
-  display: grid;
-  place-items: center;
-  min-height: 210px;
-  color: var(--ink);
-  background: var(--orange);
-  border-radius: 50% 50% 16px 16px;
-}
-
 @media (max-width: 800px) {
   .spotlightCard,
   .spotlightReverse {

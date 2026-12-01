@@ -20,8 +20,7 @@
 }
 
 .navigation,
-.actions,
-.socialGroup {
+.actions {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -124,9 +123,5 @@
   .navigation {
     grid-column: 1 / -1;
     grid-row: 2;
-  }
-
-  .landing .socialGroup {
-    display: none;
   }
 }

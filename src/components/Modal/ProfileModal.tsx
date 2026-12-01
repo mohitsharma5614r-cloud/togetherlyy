@@ -3,8 +3,6 @@ import {
   Modal,
   Button,
   Avatar,
-  HoverCard,
-  Text,
   Alert,
   TextInput,
   PasswordInput,
@@ -13,7 +11,6 @@ import firebase from "firebase/compat/app";
 import "firebase/compat/auth";
 import { serverPath } from "../../utils/utils";
 import { ManageSubButton } from "../SubscribeButton/SubscribeButton";
-import config from "../../config";
 import { MetadataContext } from "../../MetadataContext";
 import {
   IconBrandDiscordFilled,
@@ -161,17 +158,6 @@ export class ProfileModal extends React.Component<{
       body: JSON.stringify({ uid: this.context.user?.uid, token }),
     });
     window.location.reload();
-  };
-
-  authDiscord = () => {
-    const url = `https://discord.com/api/oauth2/authorize?client_id=1071707916719095908&redirect_uri=${encodeURIComponent(
-      config.VITE_OAUTH_REDIRECT_HOSTNAME,
-    )}%2Fdiscord%2Fauth&response_type=token&scope=identify`;
-    window.open(
-      url,
-      "_blank",
-      "toolbar=0,location=0,menubar=0,width=450,height=900",
-    );
   };
 
   deleteDiscord = async () => {
@@ -339,7 +325,7 @@ export class ProfileModal extends React.Component<{
             </Button>
           )}
           {this.context.isSubscriber && <ManageSubButton />}
-          {this.state.linkedDiscord ? (
+          {this.state.linkedDiscord && (
             <Button
               leftSection={<IconBrandDiscordFilled />}
               color="red"
@@ -348,24 +334,6 @@ export class ProfileModal extends React.Component<{
               Unlink Discord {this.state.linkedDiscord.accountname}#
               {this.state.linkedDiscord.discriminator}
             </Button>
-          ) : (
-            <HoverCard>
-              <HoverCard.Dropdown>
-                <Text>
-                  Link your Discord account to automatically receive your
-                  Subscriber role if you're subscribed
-                </Text>
-              </HoverCard.Dropdown>
-              <HoverCard.Target>
-                <Button
-                  leftSection={<IconBrandDiscordFilled />}
-                  color="orange"
-                  onClick={this.authDiscord}
-                >
-                  Link Discord Account
-                </Button>
-              </HoverCard.Target>
-            </HoverCard>
           )}
           <Button
             disabled={this.state.resetDisabled}
