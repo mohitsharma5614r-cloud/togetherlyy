@@ -11,30 +11,30 @@ export class HTML implements Player {
     return document.getElementById(this.elId) as HTMLMediaElement;
   };
 
-  private getShareAudio = () =>
-    document.getElementById("shareAudio") as HTMLAudioElement | null;
+  private getFileShareAudio = () =>
+    document.getElementById("fileShareAudio") as HTMLAudioElement | null;
 
   private getAudioOutput = () => {
-    const audio = this.getShareAudio();
+    const audio = this.getFileShareAudio();
     return audio?.srcObject ? audio : this.getVideoEl();
   };
 
   hasShareMedia = () =>
-    Boolean(this.getVideoEl()?.srcObject || this.getShareAudio()?.srcObject);
+    Boolean(this.getVideoEl()?.srcObject || this.getFileShareAudio()?.srcObject);
 
-  hasShareAudio = () => Boolean(this.getShareAudio()?.srcObject);
+  hasFileShareAudio = () => Boolean(this.getFileShareAudio()?.srcObject);
 
   primeFileShareAudio = async (shouldPause: () => boolean) => {
-    const audio = this.getShareAudio();
+    const audio = this.getFileShareAudio();
     if (audio?.srcObject && audio.paused) {
       await audio.play();
       if (shouldPause()) audio.pause();
     }
   };
 
-  attachShareTrack = (track: MediaStreamTrack) => {
+  attachFileShareTrack = (track: MediaStreamTrack) => {
     const video = this.getVideoEl();
-    const audio = this.getShareAudio();
+    const audio = this.getFileShareAudio();
     if (track.kind === "audio" && audio) {
       if (!audio.srcObject) {
         audio.muted = video.muted;
@@ -90,7 +90,7 @@ export class HTML implements Player {
 
   playVideo = async () => {
     const video = this.getVideoEl();
-    const audio = this.getShareAudio();
+    const audio = this.getFileShareAudio();
     if (audio?.srcObject) {
       await Promise.all([
         audio.play(),
@@ -103,7 +103,7 @@ export class HTML implements Player {
 
   pauseVideo = () => {
     this.getVideoEl()?.pause();
-    this.getShareAudio()?.pause();
+    this.getFileShareAudio()?.pause();
   };
 
   seekVideo = (time: number) => {
@@ -165,7 +165,7 @@ export class HTML implements Player {
 
   clearState = () => {
     const leftVideo = this.getVideoEl();
-    const audio = this.getShareAudio();
+    const audio = this.getFileShareAudio();
     if (audio?.srcObject) {
       audio.pause();
       if (leftVideo) {

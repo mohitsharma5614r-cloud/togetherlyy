@@ -1,4 +1,4 @@
-export function requestShareStereo(sdp: string): string {
+export function requestFileShareStereo(sdp: string): string {
   return sdp
     .split(/(?=^m=)/m)
     .map((section) => {
